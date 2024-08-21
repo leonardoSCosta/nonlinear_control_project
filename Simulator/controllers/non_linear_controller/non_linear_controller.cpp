@@ -39,8 +39,96 @@ typedef enum AXIS_t
 {
     X = 0,
     Y,
-    Z
+    Z,
+    N_AXIS
 } AXIS_t;
+
+typedef enum SENSOR_TYPE_t
+{
+    ACCELEROMETER = 1,
+    GYROSCOPE,
+    ENCODER
+} SENSOR_TYPE_t;
+
+struct SENSOR_CONFIG_t
+{
+    struct ACCELEROMETER_t
+    {
+        const int axis = 3;
+        const int sensors = 1;
+    } accelerometer;
+    struct GYROSCOPE_t
+    {
+        const int axis = 3;
+        const int sensors = 1;
+    } gyroscope;
+    struct ENCODER_t
+    {
+        const int axis = 1;
+        const int sensors = 2;
+    } encoder;
+} SensorConfig;
+
+class Sensor
+{
+public:
+    Sensor(Accelerometer* _acc, int _timeStep)
+    {
+        type = ACCELEROMETER;
+        accelerometer = _acc;
+        accelerometer->enable(_timeStep);
+    }
+
+    Sensor(Gyro* _gyro, int _timeStep)
+    {
+        type = GYROSCOPE;
+        gyroscope = _gyro;
+        gyroscope->enable(_timeStep);
+    }
+
+    Sensor(PositionSensor* _left, PositionSensor* _right, int _timeStep)
+    {
+        type = ENCODER;
+        encoders[LEFT_W] = _left;
+        encoders[RIGHT_W] = _right;
+        encoders[LEFT_W]->enable(_timeStep);
+        encoders[RIGHT_W]->enable(_timeStep);
+    }
+
+    ~Sensor()
+    {
+    }
+
+    void update()
+    {
+        switch (type)
+        {
+        case ACCELEROMETER: {
+            readings = accelerometer->getValues();
+        }
+        break;
+        case GYROSCOPE: {
+            readings = gyroscope->getValues();
+        }
+        break;
+        case ENCODER: {
+            for (int i = LEFT_W; i < N_WHEELS; i++)
+            {
+                readingsV[i] = encoders[i]->getValue();
+            }
+        }
+        break;
+        }
+    }
+
+private:
+    SENSOR_TYPE_t type;
+    Accelerometer* accelerometer;
+    Gyro* gyroscope;
+    PositionSensor* encoders[N_WHEELS];
+    const double* readings;
+    double readingsV[N_WHEELS];
+};
 
 class SMC
 {
