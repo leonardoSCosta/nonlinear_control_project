@@ -1,0 +1,178 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Sliding Mode Control and Extended Kalman Filtering applied to trajectory tracking of a differential robot\\
+	\thanks{Identify applicable funding agency here. If none, delete this.}
+}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Leonardo da Silva Costa}
+	\IEEEauthorblockA{\textit{dept. Electrical Engineering} \\
+		\textit{University Center of FEI}\\
+		São Bernardo do Campo, Brazil \\
+		leosilvacosta6@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+\end{abstract}
+
+\begin{IEEEkeywords}
+	Sliding Mode Control, Extended Kalman Filter, Robotics, Differential Robot, Two
+	Wheeled Robot.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Differential-drive mobile robots are widely used in many real world
+applications, such as delivering components in factories, delivering food and
+medication in hospitals, cleaning rooms, agricultural tasks and many more. It's
+high popularity is related to the mechanical simplicity, fast maneuvering and
+well known system model. However, due to system nonlinearities, uncertainties
+and constraints, this type of mobile robot still poses a challenge for motion
+control~\cite{xie2021,fili2011,cui2016extended,doria2019sliding}.
+
+One widely used technique to control this type of robot is the Sliding Mode
+Control (SMC), due to its robustness against large parameter variations and
+fast response~\cite{fili2011,xie2021}.
+
+Mobile robots are also equipped with a variety of sensor, which allows the
+robot to autonomously navigate and map the environment. Some common sensors are
+Laser Range Finder (LIDAR), encoder and Inertial Measurement Unit (IMU), which
+is a combination of an accelerometer and a
+gyroscope~\cite{siegwart2011introduction}. In order to effectively use multiple
+sensors some kind of data fusion is needed, this task is commonly solved by a
+Kalman Filter (KF), or, Extended Kalman Filter (EKF) in case the system in
+nonlinear. The KF is capable of performing sensor fusion and optimally
+predicting the system's states~\cite{thrun2005probabilistic}.
+
+\subsection{System Model}
+
+The robot studied in this paper can be seen on Fig~\ref{fig:robot_model}.
+
+\begin{figure}[!htb]
+	\begin{center}
+		\includegraphics[width=0.65\linewidth]{figures/robot.eps}
+	\end{center}
+	\caption{Robot model.}
+	\label{fig:robot_model}
+\end{figure}
+
+According to~\cite{doria2019sliding}, the kinematic model of the robot can be
+represented by:
+
+\begin{align}
+	\begin{cases}
+		\dot x      & = v \cos{\theta}                                 \\
+		\dot y      & = v \sin{\theta}                                 \\
+		\dot \theta & = \omega                                         \\
+		v           & = \frac{R}{2}\left( \omega_l + \omega_r \right)  \\
+		\omega      & = \frac{R}{L} \left( \omega_r - \omega_l \right)
+	\end{cases}
+\end{align}
+
+\noindent where, $ v $ and $ \omega $ are the linear and angular velocities of
+the robot, respectively, $ R $ is the radius of the wheel, $ L $ is the
+distance between wheels and $ \omega_{l, r} $ is the angular velocity for each
+wheel (left and right).
+
+In this paper, it is assumed that the wheels are controlled by a driver whose
+input is already the angular velocity of the wheel, and such driver is capable
+of reaching the desired velocity in minimum time.
+
+\subsection{Sensor Models}
+
+% Encoder
+The robot used in this work is equipped with encoders on both wheels, the
+encoder is a popular device used for measuring angular speed and position of a
+motor. The most common type of encoder is the optical incremental, which sends
+an electric pulse whenever the motor rotates at least the minimum resolution of
+the encoder. The encoder resolution is measured in cycles per revolution (CPR),
+which represents how many pulses the encoder sends for a full revolution of its
+disc~\cite{siegwart2011introduction}. However, the simulator used in this work
+implements absolute encoders, which means that the encoders will output the
+position of the motor in radians. The simulator allows configuring the standard
+deviation of the Gaussian noise and resolution of the encoder.
+
+Since the encoder measures the angular position of each wheel, it is possible
+to use this information to directly calculate the pose of the robot without
+integrating. In order to do that, the following equations~\cite{giorgi2024} can
+be used:
+
+\begin{align}
+	\begin{cases}
+		x_{k+1}       & = x_k + d \cos{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
+		y_{k+1}       & = y_k + d \sin{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
+		\theta_{k+1}  & = \theta_k + \Delta\theta                                        \\
+		d             & = \displaystyle\frac{\theta_l + \theta_r}{2}                     \\
+		\Delta \theta & = \displaystyle\frac{\theta_r - \theta_l}{L}
+	\end{cases}
+\end{align}
+
+\noindent where, $ \theta_{r, l} = \Theta_{r, l} + W(0, \sigma) $ are the
+estimated angular positions of the wheels, $ W(0, \sigma) $ is a Gaussian noise
+with 0 mean and standard deviation $ \sigma $ and $ \Theta_{r, l} $ is the true
+position of the wheels.
+
+% IMU
+Due to wheel slippage, uncertainties about the wheel diameter and distance
+between the wheels, the encoder measurement starts to drift over time,
+therefore, it needs to be corrected by some other sensor.
+
+The most commonly used is the IMU (accelerometer and gyroscope). The
+accelerometer measures the linear acceleration of the robot in each axis
+($\ddot x_{acc}, \ddot y_{acc}, \ddot z_{acc}$). The gyroscope measures the
+angular velocity around each axis ($\dot{row}, \dot{pitch}, \dot{yaw}$). Since
+our robot only moves in a plane and has a nonholonomic constraint, which limits
+its motion to the $ x $ axis, we only have interest in the following
+measurements: ($ \ddot x_{acc},\; \dot{yaw}$).
+
+Similar to the encoder model~\cite{giorgi2024}, the IMU model can be represented by:
+
+\begin{align}
+	\begin{cases}
+		x_{k+1}      & = x_k + \Delta_t v_k \cos{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
+		y_{k+1}      & = y_k + \Delta_t v_k \sin{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
+		\theta_{k+1} & = \theta_k + \Delta_t \omega_k                                                  \\
+		v_k          & = \Delta_t \ddot x_{acc}                                                        \\
+		\omega_k     & = \dot{yaw}                                                                     \\
+	\end{cases}
+\end{align}
+
+\subsection{Control Requirements}
+
+For the trajectory tracking task, the following control requirements are proposed:
+
+\begin{itemize}
+	\item Reach Time: Since the robot usually already starts on the trajectory
+		and is expected to slowly deviate from it, a short reach time of $
+		0.2\,s $ is reasonable.
+	\item Settling Time: The same rationale used for the reach time also
+		applies to the settling time, thus, a reasonable value is $ 0.5\,s $.
+\end{itemize}
+
+These requirements lead to the following parameters of the SMC:
+
+\begin{itemize}
+	\item $ 4\lambda = 0.5 \implies \lambda = 0.125$
+	\item $t_r = \frac{s(0)}{\eta} \implies \eta = \frac{s(0)}{0.2} $
+\end{itemize}
+
+\section*{Acknowledgment}
+
+
+\bibliographystyle{unsrt}
+\bibliography{References}
+\end{document}

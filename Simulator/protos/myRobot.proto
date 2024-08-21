@@ -1,0 +1,287 @@
+#VRML_SIM R2023b utf8
+# keywords: robot/wheeled
+# template language: javascript
+
+PROTO myRobot [
+  field SFVec3f    translation     0 0 0.15         # Is `Transform.translation`.
+  field SFRotation rotation        0 0 1 0       # Is `Transform.rotation`.
+  field SFString   name            "myRobot"   # Is `Solid.name`.
+  field SFString   controller      "non_linear_controller" # Is `Robot.controller`.
+  field MFString   controllerArgs  []            # Is `Robot.controllerArgs`.
+  field SFString   window          "<generic>"   # Is `Robot.window`.
+  field SFString   customData      ""            # Is `Robot.customData`.
+  field SFBool     supervisor      TRUE         # Is `Robot.supervisor`.
+  field SFBool     synchronization TRUE          # Is `Robot.synchronization`.
+  field MFNode     extensionSlot   []            # Extends the robot with new nodes in the extension slot.
+  field SFVec3f castorAPosition -0.2 0.175 -0.13
+  field SFVec3f castorBPosition -0.2 -0.175 -0.13
+  field SFVec3f castorCPosition 0.2 0.175 -0.13
+  field SFVec3f castorDPosition 0.2 -0.175 -0.13
+  field SFFloat antenaMass 10
+  field SFFloat robotMass 20
+  field SFFloat load 50
+  field SFFloat loadHeight 0.1
+  field SFFloat wheelRadius 0.07874
+  field SFFloat encoderNoise 0.01
+  field SFFloat accelerometerResolution 0.001
+  field SFFloat gyroscopeResolution 0.001
+]
+{
+  Robot {
+    translation IS translation
+    rotation IS rotation
+    controller IS controller
+    controllerArgs IS controllerArgs
+    window IS window
+    customData IS customData
+    supervisor IS supervisor
+    synchronization IS synchronization
+    name IS name
+    children [
+      Group {
+        children IS extensionSlot
+      }
+      Shape {
+        appearance PBRAppearance {
+          baseColor 0 0 1
+          metalness 0
+          roughness 0.3
+        }
+        geometry Box {
+                  size 0.45 0.35 0.22
+        }
+      }
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis 0 1 0
+          anchor 0 0 -0.07126
+        }
+        device [
+          RotationalMotor {
+            name "left wheel motor"
+            maxTorque 36
+          }
+          PositionSensor {
+            name "left wheel sensor"
+            noise %<= fields.encoderNoise.value >%
+          }
+        ]
+        endPoint Solid {
+          translation 0 0.175 -0.07126
+          rotation -0.252684 0.252684 0.933971 -1.639053
+          children [
+            DEF WHEEL Pose {
+              rotation 0.577657 0.577197 -0.577197 -2.093935
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.0037037 0.0037037 0.0037037
+                    metalness 0
+                    roughness 0.3
+                  }
+                  geometry Cylinder {
+                    height 0.037
+                    radius %<= fields.wheelRadius.value >%
+                  }
+                }
+              ]
+            }
+          ]
+          name "left wheel"
+          boundingObject USE WHEEL
+          physics Physics {
+              mass 0.01
+              density -1
+            }
+        }
+      }
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis 0 1 0
+          anchor 0 0 -0.07126
+        }
+        device [
+          RotationalMotor {
+            name "right wheel motor"
+            maxTorque 36
+          }
+          PositionSensor {
+            name "right wheel sensor"
+            noise %<= fields.encoderNoise.value >%
+          }
+        ]
+        endPoint Solid {
+          translation 0 -0.175 -0.07126
+          rotation 0.687968 -0.687968 -0.231086 2.687394
+          children [
+            USE WHEEL
+          ]
+          name "right wheel"
+          boundingObject USE WHEEL
+          physics Physics {
+              mass 0.01
+              density -1
+            }
+        }
+      }
+      BallJoint {
+        jointParameters BallJointParameters {
+          anchor IS castorAPosition
+        }
+        jointParameters2 JointParameters {
+          axis 0 0 1
+        }
+        jointParameters3 JointParameters {
+          axis 0 1 0
+        }
+        endPoint Solid {
+          translation IS castorAPosition
+          children [
+            DEF CASTOR Pose {
+              children [
+                  Shape {
+                    appearance PBRAppearance {
+                      baseColor 0.0037037 0.0037037 0.0037037
+                      metalness 1
+                      roughness 0.6
+                    }
+                    geometry Sphere {
+                      radius 0.02
+                    }
+                  }
+                ]
+              }
+          ]
+          name "castor a"
+          boundingObject USE CASTOR
+          physics Physics {
+
+          }
+        }
+      }
+      BallJoint {
+        jointParameters BallJointParameters {
+          anchor IS castorBPosition
+        }
+        jointParameters2 JointParameters {
+          axis 0 0 1
+        }
+        jointParameters3 JointParameters {
+          axis 0 1 0
+        }
+        endPoint Solid {
+          translation IS castorBPosition
+          children [
+            USE CASTOR
+          ]
+          name "castor b"
+          boundingObject USE CASTOR
+          physics Physics {
+
+          }
+        }
+      }
+      BallJoint {
+        jointParameters BallJointParameters {
+          anchor IS castorCPosition
+        }
+        jointParameters2 JointParameters {
+          axis 0 0 1
+        }
+        jointParameters3 JointParameters {
+          axis 0 1 0
+        }
+        endPoint Solid {
+          translation IS castorCPosition
+          children [
+            USE CASTOR
+          ]
+          name "castor c"
+          boundingObject USE CASTOR
+          physics Physics {
+
+          }
+        }
+      }
+      BallJoint {
+        jointParameters BallJointParameters {
+          anchor IS castorDPosition
+        }
+        jointParameters2 JointParameters {
+          axis 0 0 1
+        }
+        jointParameters3 JointParameters {
+          axis 0 1 0
+        }
+        endPoint Solid {
+          translation IS castorDPosition
+          children [
+            USE CASTOR
+          ]
+          name "castor d"
+          boundingObject USE CASTOR
+          physics Physics {
+
+          }
+        }
+      }
+      HingeJoint {
+        jointParameters HingeJointParameters {
+          axis 0 0 1
+          anchor 0 0 0.0825
+        }
+        device [
+        ]
+        endPoint Solid {
+          translation 0 0 %<= 0.22/2 + fields.loadHeight.value/2 >% # 0.3 + height/2
+          rotation 0 0 0 1
+          children [
+            DEF ANTENA Pose {
+              rotation 0 0 0 1
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0 0 0
+                    metalness 0
+                    roughness 0.3
+                   }
+                   geometry Cylinder {
+                     height %<= fields.loadHeight.value >%
+                    radius 0.12
+                  }
+                }
+              ]
+            }
+          ]
+          name "antena"
+          boundingObject USE ANTENA
+          physics Physics {
+              mass %<= fields.antenaMass.value + fields.load.value >%
+              density -1
+            }
+        }
+       }
+       Accelerometer {
+         name "accelerometer"
+         resolution %<= fields.accelerometerResolution.value >%
+       }
+       Gyro {
+         name "gyro"
+         resolution %<= fields.gyroscopeResolution.value >%
+       }
+    ]
+    description "designed by Activmedia Robotics"
+    boundingObject Pose {
+      translation 0 0 %<= fields.loadHeight.value/2 >% # 0.13 + height/2
+      children [
+        Box {
+              size 0.45 0.35 %<= 0.10 + 0.22/2 + fields.loadHeight.value >%
+        }
+      ]
+    }
+    physics Physics {
+        mass IS robotMass
+        density -1
+    }
+  }
+}

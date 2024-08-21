@@ -1,0 +1,293 @@
+% LTeX: language=en-US
+\documentclass[mathserif]{beamer}
+\usetheme{ALUF}
+\setbeamertemplate{caption}[numbered]
+
+\usepackage[utf8]{inputenc}
+\usepackage[sorting=none, style=nature]{biblatex}
+\usepackage{csquotes}
+\usepackage{amsmath,empheq,esvect}
+\usepackage{multimedia}
+\geometry{papersize={23cm,12cm}}
+\DeclareMathOperator*{\argmin}{argmin} % no space, limits underneath in displays
+
+\title{Sliding Mode Control and Extended Kalman Filtering \\
+       applied to trajectory tracking of a differential robot}
+%\subtitle{As if this needs a subtitle}
+\author{Leonardo da Silva Costa}
+\date{\today}
+%\institute{\url{email@some-cool-place.ext}\\\url{http://www.cool-url.com}}
+
+\addbibresource{References.bib}
+
+\begin{document}
+
+\begin{frame}[plain,t]
+	\titlepage{}
+\end{frame}
+
+\begin{frame}% [plain,t]
+	\frametitle{Summary}
+	\tableofcontents
+\end{frame}
+
+%========================== INTRODUCAO ========================================
+\section{Introduction}
+\begin{frame}\frametitle{Introduction}
+
+	\begin{minipage}{0.3\linewidth}
+		\begin{itemize}
+			\item Widely used for many applications,
+			\item Mechanical simplicity (compared to Ackerman steering, omnidirectional),
+			\item Fast maneuvering,
+			\item Known system model.
+		\end{itemize}
+	\end{minipage}%
+	\begin{minipage}{0.7\linewidth}
+		\only<1>
+		{
+			\begin{figure}
+				\centering
+				\caption{Warehouse}
+				\includegraphics[width=0.7\linewidth]{./figures/warehouse.jpg}
+			\end{figure}
+		}
+		\only<2>
+		{
+			\begin{figure}
+				\centering
+				\caption[]{Hospital/Restaurant Delivery}
+				\includegraphics[width=0.7\linewidth]{./figures/hospital_restaurant_delivery.jpg}
+			\end{figure}
+		}
+		\only<3>
+		{
+			\begin{figure}
+				\centering
+				\caption[]{Agriculture}
+				\includegraphics[width=0.8\linewidth]{./figures/agriculture_contadino.jpg}
+			\end{figure}
+		}
+		\only<4>
+		{
+			\begin{figure}
+				\centering
+				\caption[]{House Cleaning}
+				\includegraphics[width=0.8\linewidth]{./figures/roomba.png}
+			\end{figure}
+		}
+
+		\only<5->{
+			\begin{figure}
+				\begin{minipage}[t]{0.5\linewidth}
+					\centering
+					\caption{Warehouse}
+					\includegraphics[width=0.8\linewidth]{./figures/warehouse.jpg}
+				\end{minipage}%
+				\begin{minipage}[t]{0.5\linewidth}
+					\centering
+					\caption[]{Hospital/Restaurant Delivery}
+					\includegraphics[width=0.7\linewidth]{./figures/hospital_restaurant_delivery.jpg}
+				\end{minipage}
+				\begin{minipage}[t]{0.5\linewidth}
+					\centering
+					\caption[]{Agriculture}
+					\includegraphics[width=0.8\linewidth]{./figures/agriculture_contadino.jpg}
+				\end{minipage}%
+				\begin{minipage}[t]{0.5\linewidth}
+					\centering
+					\caption[]{House Cleaning}
+					\includegraphics[width=0.8\linewidth]{./figures/roomba.png}
+				\end{minipage}
+			\end{figure}
+		}
+
+	\end{minipage}
+	% Sources:
+	% https://www.therobotreport.com/how-mobile-robots-can-bolster-warehouse-operations/
+	% https://www.continental.com/en/products-and-innovation/innovation/agriculture/agricultural-robot-contadino/
+\end{frame}
+
+\begin{frame}\frametitle{Introduction}
+
+	\begin{minipage}{0.3\linewidth}
+		\begin{itemize}
+			\item Due to the system's nonlinearities and uncertainties, Sliding
+			      Mode Control (SMC) is a good choice for controller
+			      \begin{itemize}
+				      \item Robustness to large parameter variation
+				      \item Fast response
+			      \end{itemize}
+		\end{itemize}
+	\end{minipage}%
+	\begin{minipage}{0.7\linewidth}
+		\begin{figure}
+			\begin{minipage}[t]{0.5\linewidth}
+				\centering
+				\caption{Warehouse}
+				\includegraphics[width=0.8\linewidth]{./figures/warehouse.jpg}
+			\end{minipage}%
+			\begin{minipage}[t]{0.5\linewidth}
+				\centering
+				\caption[]{Hospital/Restaurant Delivery}
+				\includegraphics[width=0.7\linewidth]{./figures/hospital_restaurant_delivery.jpg}
+			\end{minipage}
+			\begin{minipage}[t]{0.5\linewidth}
+				\centering
+				\caption[]{Agriculture}
+				\includegraphics[width=0.8\linewidth]{./figures/agriculture_contadino.jpg}
+			\end{minipage}%
+			\begin{minipage}[t]{0.5\linewidth}
+				\centering
+				\caption[]{House Cleaning}
+				\includegraphics[width=0.8\linewidth]{./figures/roomba.png}
+			\end{minipage}
+		\end{figure}
+	\end{minipage}
+\end{frame}
+
+\section{Modelling}
+
+\begin{frame}\frametitle{System Model}
+
+	\begin{minipage}[t]{0.4\linewidth}
+		\begin{figure}
+			\begin{center}
+				\includegraphics[width=0.95\textwidth]{figures/robot.eps}
+			\end{center}
+			\caption{Robot Model.}
+			\label{fig:model}
+		\end{figure}
+	\end{minipage}%
+	\begin{minipage}[t]{0.6\linewidth}
+		\begin{align}
+			\begin{cases}
+				\dot x      & = v \cos{\theta}                                 \\
+				\dot y      & = v \sin{\theta}                                 \\
+				\dot \theta & = \omega                                         \\
+				v           & = \frac{R}{2}\left( \omega_l + \omega_r \right)  \\
+				\omega      & = \frac{R}{L} \left( \omega_r - \omega_l \right)
+			\end{cases}
+		\end{align}
+		\begin{itemize}
+		  \item<2-> In order to navigate autonomously, the robot needs sensors:
+		  \item<3-> Therefore, an encoder and an IMU will be used
+		  \item<4-> The sensor data will be fused using an Extended Kalman Filter (EKF)
+		\end{itemize}
+	\end{minipage}
+
+\end{frame}
+
+\begin{frame}\frametitle{Encoder Model}
+
+	\begin{minipage}[t]{0.6\linewidth}
+		\begin{figure}
+			\begin{center}
+				\includegraphics[width=0.95\textwidth]{figures/encoder.png}
+			\end{center}
+			\caption{Encoder Model.}
+			\label{fig:encoder}
+		\end{figure}
+	\end{minipage}%
+	\begin{minipage}[t]{0.4\linewidth}
+		\begin{align}
+			\begin{cases}
+				x_{k+1}       & = x_k + d \cos{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
+				y_{k+1}       & = y_k + d \sin{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
+				\theta_{k+1}  & = \theta_k + \Delta\theta                                        \\
+				d             & = \displaystyle\frac{\theta_l + \theta_r}{2}                     \\
+				\Delta \theta & = \displaystyle\frac{\theta_r - \theta_l}{L}
+			\end{cases}
+		\end{align}
+	\end{minipage}
+\end{frame}
+
+\begin{frame}\frametitle{IMU Model}
+
+	\begin{minipage}[t]{0.4\linewidth}
+		\begin{figure}
+			\begin{center}
+				\includegraphics[width=0.95\textwidth]{figures/imu.png}
+			\end{center}
+			\caption{IMU axis.}
+			\label{fig:imu}
+		\end{figure}
+	\end{minipage}%
+	\begin{minipage}[t]{0.6\linewidth}
+		\begin{itemize}
+			\item Accelerometer: Measures the linear acceleration in each axis:
+			    $ \ddot x_{acc},\, \ddot y_{acc},\, \ddot z_{acc} $
+			\item Gyroscope: Measures the angular velocity in each axis: $
+			    \dot{row},\, \dot{pitch},\, \dot{yaw} $, or, $ \omega_x,\,
+			    \omega_y,\, \omega_z$
+		\end{itemize}
+		\begin{align}
+			\begin{cases}
+				x_{k+1}      & = x_k + \Delta_t v_k \cos{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
+				y_{k+1}      & = y_k + \Delta_t v_k \sin{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
+				\theta_{k+1} & = \theta_k + \Delta_t \omega_k                                                  \\
+				v_k          & = \Delta_t \ddot x_{acc}                                                        \\
+				\omega_k     & = \dot{yaw}                                                                     \\
+			\end{cases}
+		\end{align}
+	\end{minipage}
+	% https://towardsdatascience.com/what-is-imu-9565e55b44c
+\end{frame}
+
+\section{Simulation}
+
+\begin{frame}\frametitle{Simulation}
+    \begin{minipage}[t]{0.3\linewidth}
+        \begin{itemize}
+            \item Webots simulator
+            \item Capable of simulating many types of sensors:
+            \begin{itemize}
+                \item Absolute encoder
+                \item IMU
+                \item LIDAR
+                \item Camera
+                \item Sonar
+                \item Infra Red
+            \end{itemize}
+            \item The robot can be controlled using different types of languages:
+                \begin{itemize}
+                    \item C
+                    \item *\textbf{C++}
+                    \item Python
+                    \item Java
+                    \item MATALB
+                \end{itemize}
+        \end{itemize}
+    \end{minipage}%
+    \begin{minipage}[t]{0.7\linewidth}
+        \begin{figure}
+            \begin{center}
+                \includegraphics[width=0.95\textwidth]{figures/webots.png}
+            \end{center}
+            \caption{Webots simulator.}
+            \label{fig:webots}
+        \end{figure}
+        
+    \end{minipage}
+\end{frame}
+
+    % \begin{minipage}[t]{0.5\linewidth}
+    % \end{minipage}
+    % \begin{minipage}[t]{0.5\linewidth}
+    % \end{minipage}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{End}
+\begin{frame}
+	\frametitle{End}
+	\huge Questions?
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{frame}[allowframebreaks]\frametitle{References}
+	\printbibliography{}
+\end{frame}
+
+\ThankYouFrame{}
+
+\end{document}
