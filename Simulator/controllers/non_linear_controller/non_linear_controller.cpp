@@ -13,9 +13,11 @@
 #include <webots/PositionSensor.hpp>
 #include <webots/Robot.hpp>
 
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <math.h>
+#include <string>
 
 // All the webots classes are defined in the "webots" namespace
 using namespace webots;
@@ -72,34 +74,38 @@ struct SENSOR_CONFIG_t
 class Sensor
 {
 public:
-    Sensor(Accelerometer* _acc, int _timeStep)
+    Sensor(Accelerometer* _acc, int _timeStep, bool _log = false)
     {
         type = ACCELEROMETER;
         accelerometer = _acc;
         accelerometer->enable(_timeStep);
+        logData = _log;
     }
 
-    Sensor(Gyro* _gyro, int _timeStep)
+    Sensor(Gyro* _gyro, int _timeStep, bool _log = false)
     {
         type = GYROSCOPE;
         gyroscope = _gyro;
         gyroscope->enable(_timeStep);
+        logData = _log;
     }
 
-    Sensor(PositionSensor* _left, PositionSensor* _right, int _timeStep)
+    Sensor(PositionSensor* _left, PositionSensor* _right, int _timeStep,
+           bool _log = false)
     {
         type = ENCODER;
         encoders[LEFT_W] = _left;
         encoders[RIGHT_W] = _right;
         encoders[LEFT_W]->enable(_timeStep);
         encoders[RIGHT_W]->enable(_timeStep);
+        logData = _log;
     }
 
     ~Sensor()
     {
     }
 
-    void update()
+    void update(unsigned long _t)
     {
         switch (type)
         {
@@ -119,6 +125,11 @@ public:
         }
         break;
         }
+
+        if (logData)
+        {
+            updateLog(_t);
+        }
     }
 
 private:
@@ -128,6 +139,52 @@ private:
     PositionSensor* encoders[N_WHEELS];
     const double* readings;
     double readingsV[N_WHEELS];
+    bool logData;
+
+    std::string sensorName()
+    {
+        switch (type)
+        {
+        case ACCELEROMETER:
+            return accelerometer->getName();
+            break;
+        case GYROSCOPE:
+            return gyroscope->getName();
+            break;
+        case ENCODER:
+            return "encoders";
+            break;
+        }
+        return "undefined";
+    }
+
+    void updateLog(unsigned long _timestamp)
+    {
+        std::string filename = "sensor_" + sensorName() + ".csv";
+        std::ofstream file(filename, std::ofstream::out | std::ofstream::app);
+
+        file << _timestamp << ", ";
+
+        switch (type)
+        {
+        case ACCELEROMETER: {
+            file << readings[X] << ", " << readings[Y] << ", " << readings[Z]
+                 << "\n";
+        }
+        break;
+        case GYROSCOPE: {
+            file << readings[X] << ", " << readings[Y] << ", " << readings[Z]
+                 << "\n";
+        }
+        break;
+        case ENCODER: {
+            file << readingsV[LEFT_W] << ", " << readingsV[RIGHT_W] << "\n";
+        }
+        break;
+        }
+
+        file.close();
+    }
 };
 
 class SMC
@@ -176,6 +233,7 @@ int main(int argc, char** argv)
 
     // get the time step of the current world.
     int timeStep = (int)robot->getBasicTimeStep();
+    std::cout << "Timestep = " << timeStep << "\n";
     unsigned long t = 0;
 
     // You should insert a getDevice-like function in order to get the
@@ -183,40 +241,31 @@ int main(int argc, char** argv)
     SMC controller(robot->getMotor("left wheel motor"),
                    robot->getMotor("right wheel motor"));
 
-    Accelerometer* acc = robot->getAccelerometer("accelerometer");
-    Gyro* gyro = robot->getGyro("gyro");
-    PositionSensor* encoders[N_WHEELS] = {
-        robot->getPositionSensor("left wheel sensor"),
-        robot->getPositionSensor("right wheel sensor")};
-
-    acc->enable(timeStep);
-    gyro->enable(timeStep);
-    encoders[LEFT_W]->enable(timeStep);
-    encoders[RIGHT_W]->enable(timeStep);
+    Sensor sensors[3] = {
+        Sensor(robot->getAccelerometer("accelerometer"), timeStep, true),
+        Sensor(robot->getGyro("gyro"), timeStep, true),
+        Sensor(robot->getPositionSensor("left wheel sensor"),
+               robot->getPositionSensor("right wheel sensor"), timeStep, true),
+    };
 
     // Main loop:
     // - perform simulation steps until Webots is stopping the controller
-    const double *accValues, *gyroValues;
-    double encoderValues[N_WHEELS] = {0, 0};
     float v = 1.0;
 
     while (robot->step(timeStep) != -1)
     {
         t += timeStep;
-
-        controller.setMotorCommand(1.0, 0.7);
-
-        accValues = acc->getValues();
-        gyroValues = gyro->getValues();
-        encoderValues[LEFT_W] = encoders[LEFT_W]->getValue();
-        encoderValues[RIGHT_W] = encoders[RIGHT_W]->getValue();
-
-        std::cout << "Acelerometer(x, y, z) = (" << accValues[X] << ", "
-                  << accValues[Y] << ", " << accValues[Z] << ") m/s²\n";
-        std::cout << "Gyroscope(x, y, z) = (" << gyroValues[X] << ", "
-                  << gyroValues[Y] << ", " << gyroValues[Z] << ") rad/s\n";
-        std::cout << "Encoder(L, R) = (" << encoderValues[LEFT_W] << ", "
-                  << encoderValues[RIGHT_W] << ") rad\n";
+        if (t < 2 * 1000)
+        {
+            controller.setMotorCommand(0.0, 0.0);
+            continue;
+        }
+        
+        controller.setMotorCommand(1.0, 1.0);
+        for (int i = 0; i < 3; i++)
+        {
+            sensors[i].update(t);
+        }
 
         if (t > 5 * 1000)
         {
