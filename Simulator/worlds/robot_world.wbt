@@ -7,7 +7,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2023b/project
 EXTERNPROTO "../protos/myRobot.proto"
 
 WorldInfo {
-  basicTimeStep 16
+  basicTimeStep 10
 }
 Viewpoint {
   orientation 0.10486343214311672 -0.20762192594791598 -0.9725722577088266 5.246531602936853
@@ -28,5 +28,9 @@ RectangleArena {
   wallHeight 0.5
 }
 myRobot {
-  accelerometerResolution 1e-08
+  castorAPosition -0.19999999767348164 0.17500000007911853 -0.12985291973920204
+  castorBPosition -0.19999999767339283 -0.174999999920878 -0.12985291419974798
+  castorCPosition 0.2000000024527835 0.17500000007900873 -0.12985311293127763
+  castorDPosition 0.2000000024528723 -0.17499999992098847 -0.12985310739182332
+  accelerometerResolution 0.0001
 }

@@ -7,11 +7,15 @@
 // You may need to add webots include files such as
 // <webots/DistanceSensor.hpp>, <webots/Motor.hpp>, etc.
 // and/or to add some other includes
+#include <cstdlib>
 #include <webots/Accelerometer.hpp>
 #include <webots/Gyro.hpp>
 #include <webots/Motor.hpp>
 #include <webots/PositionSensor.hpp>
 #include <webots/Robot.hpp>
+#include <webots/Supervisor.hpp>
+
+#include <eigen3/Eigen/Dense>
 
 #include <fstream>
 #include <iostream>
@@ -80,6 +84,7 @@ public:
         accelerometer = _acc;
         accelerometer->enable(_timeStep);
         logData = _log;
+        firstData = true;
     }
 
     Sensor(Gyro* _gyro, int _timeStep, bool _log = false)
@@ -88,6 +93,7 @@ public:
         gyroscope = _gyro;
         gyroscope->enable(_timeStep);
         logData = _log;
+        firstData = true;
     }
 
     Sensor(PositionSensor* _left, PositionSensor* _right, int _timeStep,
@@ -99,6 +105,7 @@ public:
         encoders[LEFT_W]->enable(_timeStep);
         encoders[RIGHT_W]->enable(_timeStep);
         logData = _log;
+        firstData = true;
     }
 
     ~Sensor()
@@ -140,6 +147,7 @@ private:
     const double* readings;
     double readingsV[N_WHEELS];
     bool logData;
+    bool firstData;
 
     std::string sensorName()
     {
@@ -160,8 +168,18 @@ private:
 
     void updateLog(unsigned long _timestamp)
     {
-        std::string filename = "sensor_" + sensorName() + ".csv";
-        std::ofstream file(filename, std::ofstream::out | std::ofstream::app);
+        std::string filename = "data/sensor_" + sensorName() + ".csv";
+        std::ofstream file;
+        if (firstData)
+        {
+            firstData = false;
+            file = std::ofstream(filename, std::ofstream::out);
+        }
+        else
+        {
+            file = std::ofstream(filename,
+                                 std::ofstream::out | std::ofstream::app);
+        }
 
         file << _timestamp << ", ";
 
@@ -228,16 +246,24 @@ private:
 
 int main(int argc, char** argv)
 {
-    // create the Robot instance.
     Robot* robot = new Robot();
 
-    // get the time step of the current world.
+    // Para ler o ground truth
+    // Supervisor *robot = new Supervisor();
+    // Node *robotNode = robot->getSelf();
+    // // robotNode->getPosition();
+    // robotNode->getOrientation();
+    // robotNode->getVelocity();
+
+    Eigen::Matrix4d test;
+    test << 1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1;
+    std::cout << test << "\n";
+
     int timeStep = (int)robot->getBasicTimeStep();
     std::cout << "Timestep = " << timeStep << "\n";
+
     unsigned long t = 0;
 
-    // You should insert a getDevice-like function in order to get the
-    // instance of a device of the robot. Something like:
     SMC controller(robot->getMotor("left wheel motor"),
                    robot->getMotor("right wheel motor"));
 
@@ -248,8 +274,6 @@ int main(int argc, char** argv)
                robot->getPositionSensor("right wheel sensor"), timeStep, true),
     };
 
-    // Main loop:
-    // - perform simulation steps until Webots is stopping the controller
     float v = 1.0;
 
     while (robot->step(timeStep) != -1)
@@ -260,8 +284,8 @@ int main(int argc, char** argv)
             controller.setMotorCommand(0.0, 0.0);
             continue;
         }
-        
-        controller.setMotorCommand(1.0, 1.0);
+
+        controller.setMotorCommand(1.0, 0.7);
         for (int i = 0; i < 3; i++)
         {
             sensors[i].update(t);
