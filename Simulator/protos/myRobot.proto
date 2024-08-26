@@ -22,8 +22,8 @@ PROTO myRobot [
   field SFFloat load 50
   field SFFloat loadHeight 0.1
   field SFFloat wheelRadius 0.07874
-  field SFFloat encoderNoise 0.01
-  field SFFloat accelerometerResolution 0.001
+  field SFFloat encoderNoise 0.0005
+  field SFFloat accelerometerResolution 0.005
   field SFFloat gyroscopeResolution 0.001
 ]
 {

@@ -298,4 +298,4 @@ Artigos/
 build
 compile_commands.json
 *.asv
-data/*.csv
+Simulator/controllers/non_linear_controller/data/*.csv
