@@ -170,9 +170,9 @@
 			\end{cases}
 		\end{align}
 		\begin{itemize}
-		  \item<2-> In order to navigate autonomously, the robot needs sensors:
-		  \item<3-> Therefore, an encoder and an IMU will be used
-		  \item<4-> The sensor data will be fused using an Extended Kalman Filter (EKF)
+			\item<2-> In order to navigate autonomously, the robot needs sensors:
+			\item<3-> Therefore, an encoder and an IMU will be used
+			\item<4-> The sensor data will be fused using an Extended Kalman Filter (EKF)
 		\end{itemize}
 	\end{minipage}
 
@@ -192,13 +192,14 @@
 	\begin{minipage}[t]{0.4\linewidth}
 		\begin{align}
 			\begin{cases}
-				x_{k+1}       & = x_k + d \cos{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
-				y_{k+1}       & = y_k + d \sin{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
-				\theta_{k+1}  & = \theta_k + \Delta\theta                                        \\
-				d             & = \displaystyle\frac{\theta_l + \theta_r}{2}                     \\
-				\Delta \theta & = \displaystyle\frac{\theta_r - \theta_l}{L}
+				v_k      & = R\displaystyle\frac{\theta_l + \theta_r}{2 \Delta t} \\
+				\omega_k & = R\displaystyle\frac{\theta_r - \theta_l}{L \Delta t}
 			\end{cases}
 		\end{align}
+		Encoder properties:
+		\begin{itemize}
+			\item Noise standard deviation: $ 0.005 $
+		\end{itemize}
 	\end{minipage}
 \end{frame}
 
@@ -216,20 +217,27 @@
 	\begin{minipage}[t]{0.6\linewidth}
 		\begin{itemize}
 			\item Accelerometer: Measures the linear acceleration in each axis:
-			    $ \ddot x_{acc},\, \ddot y_{acc},\, \ddot z_{acc} $
+			      $ \ddot x_{acc},\, \ddot y_{acc},\, \ddot z_{acc} $
 			\item Gyroscope: Measures the angular velocity in each axis: $
-			    \dot{row},\, \dot{pitch},\, \dot{yaw} $, or, $ \omega_x,\,
-			    \omega_y,\, \omega_z$
+				      \dot{roll},\, \dot{pitch},\, \dot{yaw} $, or, $ \omega_x,\,
+				      \omega_y,\, \omega_z$
 		\end{itemize}
 		\begin{align}
 			\begin{cases}
-				x_{k+1}      & = x_k + \Delta_t v_k \cos{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
-				y_{k+1}      & = y_k + \Delta_t v_k \sin{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
-				\theta_{k+1} & = \theta_k + \Delta_t \omega_k                                                  \\
-				v_k          & = \Delta_t \ddot x_{acc}                                                        \\
-				\omega_k     & = \dot{yaw}                                                                     \\
+				v_k      & = v_{k-1} + \Delta_t \ddot x_{acc} \\
+				\omega_k & = \omega_z
 			\end{cases}
 		\end{align}
+		Accelerometer properties:
+		\begin{itemize}
+			\item Noise standard deviation: 1
+			\item Resolution: $ 5\,mm/s^2 $
+		\end{itemize}
+		Gyroscope properties:
+		\begin{itemize}
+			\item Noise standard deviation: $ 0.001 $
+			\item Resolution: $ 0.001\,rad/s $
+		\end{itemize}
 	\end{minipage}
 	% https://towardsdatascience.com/what-is-imu-9565e55b44c
 \end{frame}
@@ -237,44 +245,242 @@
 \section{Simulation}
 
 \begin{frame}\frametitle{Simulation}
-    \begin{minipage}[t]{0.3\linewidth}
-        \begin{itemize}
-            \item Webots simulator
-            \item Capable of simulating many types of sensors:
-            \begin{itemize}
-                \item Absolute encoder
-                \item IMU
-                \item LIDAR
-                \item Camera
-                \item Sonar
-                \item Infra Red
-            \end{itemize}
-            \item The robot can be controlled using different types of languages:
-                \begin{itemize}
-                    \item C
-                    \item *\textbf{C++}
-                    \item Python
-                    \item Java
-                    \item MATALB
-                \end{itemize}
-        \end{itemize}
-    \end{minipage}%
-    \begin{minipage}[t]{0.7\linewidth}
-        \begin{figure}
-            \begin{center}
-                \includegraphics[width=0.95\textwidth]{figures/webots.png}
-            \end{center}
-            \caption{Webots simulator.}
-            \label{fig:webots}
-        \end{figure}
-        
-    \end{minipage}
+	\begin{minipage}[t]{0.3\linewidth}
+		\begin{itemize}
+			\item Webots simulator
+			\item Capable of simulating many types of sensors:
+			      \begin{itemize}
+				      \item Absolute encoder
+				      \item IMU
+				      \item LIDAR
+				      \item Camera
+				      \item Sonar
+				      \item Infra Red
+			      \end{itemize}
+			\item The robot can be controlled using different types of languages:
+			      \begin{itemize}
+				      \item C
+				      \item *\textbf{C++}
+				      \item Python
+				      \item Java
+				      \item MATALB
+			      \end{itemize}
+			\item Allows configuring contact properties:
+				\begin{itemize}
+					\item Coulomb Friction: $ (0, \infty( $, 0 no friction, $ \infty = -1 $ no slippage
+					\item Defined as 10 for this work
+				\end{itemize}
+		\end{itemize}
+	\end{minipage}%
+	\begin{minipage}[t]{0.7\linewidth}
+		\begin{figure}
+			\begin{center}
+				\includegraphics[width=0.95\textwidth]{figures/webots.png}
+			\end{center}
+			\caption{Webots simulator.}
+			\label{fig:webots}
+		\end{figure}
+
+	\end{minipage}
 \end{frame}
 
-    % \begin{minipage}[t]{0.5\linewidth}
-    % \end{minipage}
-    % \begin{minipage}[t]{0.5\linewidth}
-    % \end{minipage}
+\section{Extended Kalman Filter (EKF)}
+
+\begin{frame}\frametitle{EKF}
+	\begin{minipage}[t]{0.5\linewidth}
+		Predição:
+		\begin{align*}
+			\begin{cases}
+				\hat x_{k+1} & = A_k \hat x_k + B u                                 \\
+				\hat P_{k+1} & = J(A)|_{x=\hat x_k} \hat P J(A)^T|_{x=\hat x_k} + Q
+			\end{cases}
+		\end{align*}
+
+		Atualização:
+		\begin{align*}
+			               & \begin{cases}
+				                 \hat x_{k} & = \hat x_k  + K_i \left( z - H \hat x_k \right)                                  \\
+				                 \hat P_k   & = (I - K_i H) * \hat P                                                           \\
+				                 K_i        & = \hat P H^T \left( H \hat P H^T + R_i \right),\, i = \{\text{enc}, \text{imu}\}
+			                 \end{cases} \\
+			H              & = \begin{bmatrix}
+				                   0.0 & 0.0 & 0.0 & 1.0 & 0.0 \\
+				                   0.0 & 0.0 & 0.0 & 0.0 & 1.0
+			                   \end{bmatrix}                                                                 \\
+			Q              & = \begin{bmatrix}
+				                   10^{-4} & 0       & 0       & 0       & 0       \\
+				                   0       & 10^{-4} & 0       & 0       & 0       \\
+				                   0       & 0       & 10^{-4} & 0       & 0       \\
+				                   0       & 0       & 0       & 10^{-5} & 0       \\
+				                   0       & 0       & 0       & 0       & 10^{-4}
+			                   \end{bmatrix}                                             \\
+			R_{\text{enc}} & =
+			\begin{bmatrix}
+				10^{-4} & 0       \\
+				0       & 10^{-2}
+			\end{bmatrix}
+			R_{\text{imu}} =
+			\begin{bmatrix}
+				10^{-4} & 0       \\
+				0       & 10^{-4}
+			\end{bmatrix}
+		\end{align*}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{align*}
+			A_k = \begin{bmatrix}
+				      1.0 & 0.0 & 0.0 & \cos(\theta_k)\Delta t & 0.0      \\
+				      0.0 & 1.0 & 0.0 & \sin(\theta_k)\Delta t & 0.0      \\
+				      0.0 & 0.0 & 1.0 & 0.0                    & \Delta t \\
+				      0.0 & 0.0 & 0.0 & 0.0                    & 0.0      \\
+				      0.0 & 0.0 & 0.0 & 0.0                    & 0.0
+			      \end{bmatrix}
+		\end{align*}
+
+		\begin{align*}
+			J(A)_k = \begin{bmatrix}
+				         0.0 & 0.0 & 0.0 & -\sin(\theta_k)\dot \theta_k\Delta t & 0.0      \\
+				         0.0 & 0.0 & 0.0 & \cos(\theta_k)\dot \theta_k\Delta t  & 0.0      \\
+				         0.0 & 0.0 & 0.0 & 0.0                                  & \Delta t \\
+				         0.0 & 0.0 & 0.0 & 0.0                                  & 0.0      \\
+				         0.0 & 0.0 & 0.0 & 0.0                                  & 0.0
+			         \end{bmatrix}
+		\end{align*}
+		\begin{align*}
+			B = \begin{bmatrix}
+				    0.0 & 0.0 \\
+				    0.0 & 0.0 \\
+				    0.0 & 0.0 \\
+				    1.0 & 0.0 \\
+				    0.0 & 1.0
+			    \end{bmatrix}
+			x = \begin{bmatrix}
+				    x_r \\ y_r \\ \theta_r \\ v \\ \omega
+			    \end{bmatrix}
+			u = \begin{bmatrix}
+				    u_v \\ u_\omega
+			    \end{bmatrix}
+		\end{align*}
+	\end{minipage}
+\end{frame}
+
+\begin{frame}\frametitle{EKF - Results - Pose}
+	\begin{figure}
+		\centering
+		\includegraphics[width=\textwidth]{./figures/ekf_pose.eps}
+		\caption{EKF Robot pose filtering.}
+		\label{fig:ekf_pose}
+	\end{figure}
+\end{frame}
+
+\begin{frame}\frametitle{EKF - Results - Pose}
+	\begin{figure}
+		\centering
+		\includegraphics[width=\textwidth]{./figures/ekf_pose_zoom.eps}
+		\caption{EKF Robot pose filtering.}
+		\label{fig:ekf_pose_zoom}
+	\end{figure}
+\end{frame}
+
+\begin{frame}\frametitle{EKF - Results - Velocity}
+	\begin{figure}
+		\centering
+		\includegraphics[width=\textwidth]{./figures/ekf_control.eps}
+		\caption{EKF Robot velocity filtering.}
+		\label{fig:ekf_velocity}
+	\end{figure}
+\end{frame}
+
+\begin{frame}\frametitle{EKF - Results - Velocity}
+	\begin{figure}
+		\centering
+		\includegraphics[width=\textwidth]{./figures/ekf_control_zoom.eps}
+		\caption{EKF Robot velocity filtering.}
+		\label{fig:ekf_velocity_zoom}
+	\end{figure}
+\end{frame}
+
+\section{Sliding Mode Controller (SMC)}
+
+\begin{frame}\frametitle{SMC - Modelling}
+	\begin{minipage}[t]{0.7\linewidth}
+		\begin{figure}
+			\centering
+			\includegraphics[width=0.8\textwidth]{./figures/robot.eps}
+			\caption{Adapted from \cite{doria2019sliding}.}
+			\label{fig:smc_robot}
+		\end{figure}
+	\end{minipage}%
+	\begin{minipage}[t]{0.3\linewidth}
+		The control problem is: place the point $ P_s $ on path $ \rho(q) $
+		with a given longitudinal speed $ v_x $. According to
+		\cite{doria2019sliding} this can be modelled by the following
+		differential equations:
+
+		\begin{align*}
+			         & \begin{cases}
+				           \dot d        & = l u - v_x \sin(\theta_e) \\
+				           \dot \theta_e & = -u - c(q) v_x
+			           \end{cases}                        \\
+			c(q)     & = \frac{\delta \theta_q}{\delta q}, \text{ is the path curvature} \\
+			\theta_e & = \theta - \theta_q
+		\end{align*}
+
+		Curvature is considered a disturbance, hence the SMC application
+	\end{minipage}
+\end{frame}
+
+\begin{frame}\frametitle{SMC - Control Design}
+	\begin{itemize}
+		\item Sliding Surface: $ \sigma = d + \beta \tilde \theta_e $.
+		\item Equivalent Control: $ u_{eq} = \displaystyle\frac{v_x}{l - \beta}
+			      (\sin(\theta_e) + \beta c(q)) $, $ \beta $ is a gain to be defined.
+		      When the robot moves forward $ \beta $ can be set to zero.
+		\item In order to ensure the sliding condition $ \sigma\dot\sigma <
+			      0$: $ u = u_{eq} - \displaystyle\frac{k}{l - \beta}
+			      \text{sign}(\sigma),\, k > 0$.
+	\end{itemize}
+\end{frame}
+
+\section{Path Planning}
+\begin{frame}\frametitle{Path Planning - Spline}
+	\begin{itemize}
+		\item A spline will be used for interpolating the path for the robot
+		\item Allows for smooth motion of the robot without sharp turns
+	\end{itemize}
+
+	\begin{minipage}[t]{0.32\linewidth}
+		\begin{figure}
+			\centering
+			\includegraphics[width=\textwidth]{./figures/spline_path.eps}
+			\caption{Spline Path.}
+			\label{fig:spline_path}
+		\end{figure}
+	\end{minipage}
+	\begin{minipage}[t]{0.32\linewidth}
+		\begin{figure}
+			\centering
+			\includegraphics[width=\textwidth]{./figures/spline_curvature.eps}
+			\caption{Spline Curvature.}
+			\label{fig:spline_curvature}
+		\end{figure}
+	\end{minipage}
+	\begin{minipage}[t]{0.32\linewidth}
+		\begin{figure}
+			\centering
+			\includegraphics[width=\textwidth]{./figures/spline_yaw.eps}
+			\caption{Spline $ \theta_q$.}
+			\label{fig:spline_theta}
+		\end{figure}
+	\end{minipage}
+\end{frame}
+
+
+
+% \begin{minipage}[t]{0.5\linewidth}
+% \end{minipage}
+% \begin{minipage}[t]{0.5\linewidth}
+% \end{minipage}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{End}

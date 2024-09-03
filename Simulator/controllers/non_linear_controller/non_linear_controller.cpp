@@ -18,6 +18,7 @@
 #include <webots/Supervisor.hpp>
 
 #include <eigen3/Eigen/Dense>
+#include <eigen3/Eigen/src/Core/ArithmeticSequence.h>
 #include <eigen3/Eigen/src/Core/Matrix.h>
 
 #include <fstream>
@@ -37,6 +38,7 @@ using namespace webots;
 // a controller program.
 // The arguments of the main function can be specified by the
 // "controllerArgs" field of the Robot node
+#define MAX_SIM_TIME (20000)
 
 typedef enum WHEELS_t
 {
@@ -85,22 +87,35 @@ struct SENSOR_CONFIG_t
 #define NUM_CONTROL 2
 #define NUM_SENSORS 2
 
-typedef Eigen::Matrix<double, 2, 1> Sensor_t;
+#define WHEEL_RADIUS (0.07874f)
+#define WHEEL_DISTANCE (0.175 * 2.0)
+
 typedef Eigen::Matrix<double, 2, 1> Control_t;
 typedef Eigen::Matrix<double, 5, 1> States_t;
+typedef Eigen::Matrix<double, 3, 1> ControlStates_t;
 typedef Eigen::Matrix<double, 5, 5> A_t;
 typedef Eigen::Matrix<double, 5, 2> B_t;
-typedef Eigen::Matrix<double, 2, 5> H_t;
 typedef Eigen::Matrix<double, 5, 5> P_t;
 typedef Eigen::Matrix<double, 5, 5> Q_t;
+
+// #define FULL_STATE
+
+#ifdef FULL_STATE
+typedef Eigen::Matrix<double, 5, 1> Sensor_t;
+typedef Eigen::Matrix<double, 5, 5> H_t;
+typedef Eigen::Matrix<double, 5, 5> R_t;
+typedef Eigen::Matrix<double, 5, 5> K_t;
+#else
+typedef Eigen::Matrix<double, 2, 1> Sensor_t;
+typedef Eigen::Matrix<double, 2, 5> H_t;
 typedef Eigen::Matrix<double, 2, 2> R_t;
 typedef Eigen::Matrix<double, 5, 2> K_t;
+#endif
 
 class Sensor
 {
 public:
-    Sensor(Accelerometer* _acc, Gyro* _gyro, int _timeStep, float _L, float _r,
-           bool _log = false)
+    Sensor(Accelerometer* _acc, Gyro* _gyro, int _timeStep, bool _log = false)
     {
         type = IMU;
         accelerometer = _acc;
@@ -110,13 +125,13 @@ public:
 
         logData = _log;
         firstData = true;
-        wheelDistance = _L;
-        wheelRadius = _r;
+        wheelDistance = WHEEL_DISTANCE;
+        wheelRadius = WHEEL_RADIUS;
         d = theta = vx = vy = v = w = 0;
     }
 
     Sensor(PositionSensor* _left, PositionSensor* _right, int _timeStep,
-           float _L, float _r, bool _log = false)
+           bool _log = false)
     {
         type = ENCODER;
         encoders[LEFT_W] = _left;
@@ -125,8 +140,8 @@ public:
         encoders[RIGHT_W]->enable(_timeStep);
         logData = _log;
         firstData = true;
-        wheelDistance = _L;
-        wheelRadius = _r;
+        wheelDistance = WHEEL_DISTANCE;
+        wheelRadius = WHEEL_RADIUS;
         vx = vy = d = theta = v = w = 0;
     }
 
@@ -174,6 +189,11 @@ public:
         {
             updateLog(_t);
         }
+    }
+
+    void updateIntegral(float _v)
+    {
+        v = _v;
     }
 
     Sensor_t getReading()
@@ -244,82 +264,10 @@ private:
     }
 };
 
-class SMC
-{
-public:
-    SMC(Motor* _left, Motor* _right)
-    {
-        leftMotor = _left;
-        rightMotor = _right;
-        wheelRadius = 0.07874;
-        wheelDistance = 0.175 * 2;
-        firstData = true;
-
-        leftMotor->setPosition(std::numeric_limits<double>::infinity());
-        rightMotor->setPosition(std::numeric_limits<double>::infinity());
-    }
-    ~SMC()
-    {
-    }
-
-    void setMotorCommand(float _v, float _w, unsigned long _timestamp)
-    {
-        std::string filename = "data/control.csv";
-        std::ofstream file;
-        if (firstData)
-        {
-            firstData = false;
-            file = std::ofstream(filename, std::ofstream::out);
-            file << "t,v,w\n";
-        }
-        else
-        {
-            file = std::ofstream(filename,
-                                 std::ofstream::out | std::ofstream::app);
-        }
-
-        file << _timestamp / 1000.f << "," << _v << ", " << _w << "\n";
-
-        file.close();
-        float v1 = _v - _w * wheelDistance / 2,
-              v2 = _v + _w * wheelDistance / 2;
-
-        leftMotor->setVelocity(saturate(v1 / wheelRadius, 10));
-        rightMotor->setVelocity(saturate(v2 / wheelRadius, 10));
-    }
-
-    float maxV() const
-    {
-        return 10 * wheelRadius;
-    }
-
-    float getWheelDistance() const
-    {
-        return wheelDistance;
-    }
-
-    float getWheelRadius() const
-    {
-        return wheelRadius;
-    }
-
-private:
-    Motor* leftMotor;
-    Motor* rightMotor;
-    float wheelRadius;
-    float wheelDistance;
-    bool firstData;
-
-    float saturate(float _val, float _max)
-    {
-        return fmax(fmin(_val, _max), -_max);
-    }
-};
-
 class EKF
 {
 public:
-    EKF(Sensor* _encoder, Sensor* _imu, int _dt)
+    EKF(Sensor* _encoder, Sensor* _imu, int _dt, Node* _robot)
     {
         dt = _dt / 1000.0;
         encoder = _encoder;
@@ -339,9 +287,10 @@ public:
               0, 0, 0,  0, 0,
               0, 0, 0,  0, 0;
 
-        x << 0, // x
-             0, // y
-             0, // theta
+
+        x << _robot->getPosition()[X], // x
+             _robot->getPosition()[Y], // y
+             atan2(_robot->getOrientation()[3], _robot->getOrientation()[0]), // theta
              0, // v
              0; // w
         xModel = xEnc = xImu = x;
@@ -355,21 +304,42 @@ public:
         u << 0, // uv
              0; // uw
 
+#ifdef FULL_STATE
+        H << 1.0, 0.0, 0.0, 0.0, 0.0,
+             0.0, 1.0, 0.0, 0.0, 0.0,
+             0.0, 0.0, 1.0, 0.0, 0.0,
+             0.0, 0.0, 0.0, 1.0, 0.0,
+             0.0, 0.0, 0.0, 0.0, 1.0;
+#else
         H << 0.0, 0.0, 0.0, 1.0, 0.0,
              0.0, 0.0, 0.0, 0.0, 1.0;
+#endif
 
         Q << 1e-4, 0   , 0   , 0   , 0,
              0   , 1e-4, 0   , 0   , 0,
              0   , 0   , 1e-4, 0   , 0,
-             0   , 0   , 0   , 1e-5, 0,
-             0   , 0   , 0   , 0   , 1e-3;
-        P = Q*1e15;
+             0   , 0   , 0   , 1e-4, 0,
+             0   , 0   , 0   , 0   , 1e-5;
+        P = Q; //*1e15;
         K.setZero();
 
-        Renc << 1e-3, 0,
-                0   , 1e-2;
-        Rimu << 1e-4, 0,
+#ifdef FULL_STATE
+        Renc << 1e-4,    0,    0,    0, 0,
+                   0, 1e-4,    0,    0, 0,
+                   0,    0, 1e-4,    0, 0,
+                   0,    0,    0, 1e-4, 0,
+                   0,    0,    0,    0, 1e-4;
+        Rimu << 1e-4,    0,    0,    0, 0,
+                   0, 1e-4,    0,    0, 0,
+                   0,    0, 1e-4,    0, 0,
+                   0,    0,    0, 1e-4, 0,
+                   0,    0,    0,    0, 1e-4;
+#else
+        Renc << 2e-4, 0,
                 0   , 1e-3;
+        Rimu << 1e-3, 0,
+                0   , 2e-5;
+#endif
 
         I = Eigen::MatrixXd::Identity(5, 5);
         // clang-format on
@@ -377,9 +347,16 @@ public:
 
     States_t run(double _v, double _w, unsigned long _timestamp)
     {
-        // std::cout << "P = \n" << P << "\n";
+        encoder->update(_timestamp);
+        imu->update(_timestamp);
+
         predict(_v, _w, _timestamp);
         update(_timestamp);
+
+        // if (_timestamp % 500 == 0)
+        {
+            imu->updateIntegral(x(3, 0));
+        }
         logData(x, _timestamp, "ekf");
 
         return x;
@@ -418,6 +395,7 @@ private:
 
         x = A * x + B * u;
 
+        // Predição só com o modelo matemático, sem fusão
         A(0, 3) = cos(xModel(2, 0)) * dt;
         A(1, 3) = sin(xModel(2, 0)) * dt;
         xModel = A * xModel + B * u;
@@ -427,27 +405,29 @@ private:
     }
     void update(unsigned long _t)
     {
-        // Encoder
-        z = encoder->getReading();
-        K = P * H.transpose() * (H * P * H.transpose() + Renc).inverse();
+        updateSensor(imu->getReading(), xImu, Rimu, "imu_model", _t);
+        updateSensor(encoder->getReading(), xEnc, Renc, "encoder_model", _t);
+    }
+
+    void updateSensor(Sensor_t _z, States_t& _xSensor, R_t& _R,
+                      std::string _name, unsigned long _t)
+    {
+        z = _z;
+        // Predição só com os dados do sensor
+        A(0, 3) = cos(_xSensor(2, 0)) * dt;
+        A(1, 3) = sin(_xSensor(2, 0)) * dt;
+
+        // xEnc = A * xEnc + B * z;
+        _xSensor = A * _xSensor + B * z;
+
+        K = P * H.transpose() * (H * P * H.transpose() + _R).inverse();
+
+        // x = x + K * (_xSensor - H * x);
         x = x + K * (z - H * x);
+
         P = (I - K * H) * P;
 
-        A(0, 3) = cos(xEnc(2, 0)) * dt;
-        A(1, 3) = sin(xEnc(2, 0)) * dt;
-        xEnc = A * xEnc + B * z;
-        logData(xEnc, _t, "encoder_model");
-
-        // IMU
-        z = imu->getReading();
-        K = P * H.transpose() * (H * P * H.transpose() + Rimu).inverse();
-        x = x + K * (z - H * x);
-        P = (I - K * H) * P;
-
-        A(0, 3) = cos(xImu(2, 0)) * dt;
-        A(1, 3) = sin(xImu(2, 0)) * dt;
-        xImu = A * xImu + B * z;
-        logData(xImu, _t, "imu_model");
+        logData(_xSensor, _t, _name);
     }
 
     void logData(States_t& _state, unsigned long _timestamp, std::string _name)
@@ -466,16 +446,188 @@ private:
                                  std::ofstream::out | std::ofstream::app);
         }
 
+        double theta = _state(2, 0);
+        // while (theta > 2.0 * M_PI)
+        //     theta -= 2 * M_PI;
+        // while (theta < -2.0 * M_PI)
+        //     theta += 2 * M_PI;
+
         // clang-format off
         file << _timestamp / 1000.f << "," << 
                 _state(0, 0) << ", " << 
                 _state(1, 0) << ", " << 
-                _state(2, 0) << ", " << 
+                       theta << ", " << 
                 _state(3, 0) << ", " << 
                 _state(4, 0) << "\n";
         // clang-format on
 
         file.close();
+    }
+};
+
+class SMC
+{
+public:
+    SMC(Motor* _left, Motor* _right, EKF* _ekf, float _dt)
+    {
+        leftMotor = _left;
+        rightMotor = _right;
+        ekf = _ekf;
+        wheelRadius = WHEEL_RADIUS;
+        wheelDistance = WHEEL_DISTANCE;
+
+        leftMotor->setPosition(std::numeric_limits<double>::infinity());
+        rightMotor->setPosition(std::numeric_limits<double>::infinity());
+
+        // referenceState << 0.5, 0.5, 0;
+        referenceState << 0.0, 0.0, M_PI_4;
+
+        dt = _dt / 1000.0;
+
+        controlStream = std::ofstream("data/control.csv", std::ofstream::out),
+        trajectoryStream =
+            std::ofstream("data/trajectory.csv", std::ofstream::out);
+        controlStream << "t,v,w,xe,ye,thetae,sigma1,sigma2\n";
+        trajectoryStream << "t,x,y,theta,v,w\n";
+    }
+    ~SMC()
+    {
+        controlStream.close();
+        trajectoryStream.close();
+    }
+
+    void setMotorCommand(float _v, float _w, unsigned long _timestamp)
+    {
+        Control_t u = computeU(_v, _w, _timestamp);
+        // u << _v, _w;
+        state = ekf->run(saturate(u(0, 0), 0.5), saturate(u(1, 0), 1.0),
+                         _timestamp);
+
+        u(0, 0) += controlNoise(generator);
+        u(1, 0) += controlNoise(generator);
+
+        float v1 = u(0, 0) - u(1, 0) * wheelDistance / 2,
+              v2 = u(0, 0) + u(1, 0) * wheelDistance / 2;
+
+        leftMotor->setVelocity(saturate(v1 / wheelRadius, 10));
+        rightMotor->setVelocity(saturate(v2 / wheelRadius, 10));
+    }
+
+    float maxV() const
+    {
+        return 10 * wheelRadius;
+    }
+
+    float getWheelDistance() const
+    {
+        return wheelDistance;
+    }
+
+    float getWheelRadius() const
+    {
+        return wheelRadius;
+    }
+
+private:
+    Motor* leftMotor;
+    Motor* rightMotor;
+    EKF* ekf;
+    float wheelRadius;
+    float wheelDistance;
+    bool firstData;
+    std::default_random_engine generator;
+    std::normal_distribution<double> controlNoise{0, 1e-2};
+
+    // float phi = 0.01;                /**< $\phi$ */
+    // static constexpr float k = 1;    /**< $k$ */
+    // static constexpr float beta = 0; /**< $\beta$ */
+    // float l = 0.2;                   /**< $l$ */
+    // float thetaE;                    /**< $\theta_e$ */
+    // float c;
+    // float d;
+    // float vx, u, dt;
+    States_t state;
+    ControlStates_t referenceState;
+    float dt;
+    static constexpr float eta1 = 15.2;
+    static constexpr float eta2 = 10.1;
+    static constexpr float c1 = 1.0;
+    static constexpr float phi1 = 0.05;
+    static constexpr float phi2 = 0.01;
+
+    std::ofstream controlStream, trajectoryStream;
+
+    float saturate(float _val, float _max)
+    {
+        return fmax(fmin(_val, _max), -_max);
+    }
+
+    Control_t computeU(float _v, float _w, unsigned long _timestamp)
+    {
+        Control_t uRef, u, switching;
+        ControlStates_t reference;
+        Eigen::Matrix2d E;
+        Eigen::Matrix<double, NUM_CONTROL, 3> Jn;
+        Eigen::Matrix<double, 3, 2> referenceModel;
+        // clang-format off
+        uRef << _v, _w;
+        referenceModel << cos(referenceState(2, 0)), 0.0,
+                          sin(referenceState(2, 0)), 0.0,
+                                                0.0, 1.0;
+        // clang-format on
+
+        referenceState += (referenceModel * uRef) * dt;
+        // double theta = referenceState(2, 0);
+        // while (theta > M_PI)
+        //     theta -= 2*M_PI;
+        // while (theta < M_PI)
+        //     theta += 2*M_PI;
+
+        trajectoryStream << _timestamp / 1000.0 << "," << referenceState(0, 0)
+                         << "," << referenceState(1, 0) << ","
+                         << referenceState(2, 0) << "," << _v << "," << _w
+                         << "\n";
+        trajectoryStream.flush();
+
+        reference =
+            T(state(2, 0)) * (referenceState - state(Eigen::seq(0, 2), 0));
+
+        const double xe = reference(0, 0), ye = reference(1, 0),
+                     te = reference(2, 0);
+        const double sigma1 = c1 * te + atan(ye), sigma2 = xe;
+
+        // clang-format off
+        Jn << 0.0, 1.0/(1.0 + ye*ye),  c1,
+              1.0, 0.0              , 0.0; 
+
+        E <<  0.0, -(c1 + xe/(1+ye*ye)),
+             -1.0, ye;
+
+        switching << eta1 * saturate(sigma1, phi1),
+                     eta2 * saturate(sigma2, phi2);
+        // clang-format on
+
+        reference << _v * cos(te), _v * sin(te), _w;
+
+        u = -E.inverse() * (Jn * reference + switching);
+
+        controlStream << _timestamp / 1000.f << "," << u(0, 0) << ", "
+                      << u(1, 0) << "," << xe << "," << ye << "," << te << ","
+                      << sigma1 << "," << sigma2 << "\n";
+        controlStream.flush();
+
+        return u;
+    }
+
+    Eigen::Matrix3d T(double _theta)
+    {
+        Eigen::Matrix3d rotation;
+        // clang-format off
+        rotation <<  cos(_theta), sin(_theta), 0.0,
+                    -sin(_theta), cos(_theta), 0.0,
+                             0.0,         0.0, 1.0;
+        // clang-format on
+        return rotation;
     }
 };
 
@@ -504,18 +656,23 @@ void logGroundTruth(const double* _position, const double* _orientation,
     // R = | 3 4 5 | 21 22 23
     //     | 6 7 8 | 31 32 33
     double theta = atan2(_orientation[3], _orientation[0]);
+    // while (theta > 2.0 * M_PI)
+    //     theta -= 2.0 * M_PI;
+    // while (theta < 2.0 * M_PI)
+    //     theta += 2.0 * M_PI;
 
     // 0  1  2  3  4  5
     // vx vy vw wx wy wz
     double vx = _velocity[0], vy = _velocity[1];
-    double v = sqrt(vx*vx + vy*vy), w = _velocity[5];
+    double v = sqrt(vx * vx + vy * vy), w = _velocity[5];
 
     // Eigen::Matrix3d R;
-    // R << _orientation[0], _orientation[1], _orientation[2], 
-    //      _orientation[3], _orientation[4], _orientation[5], 
-         // _orientation[6], _orientation[7], _orientation[8];
-    // std::cout << "theta = " << atan2(_orientation[3], _orientation[0])  << "\n";
-              // << " | R =\n " << R << "\n";
+    // R << _orientation[0], _orientation[1], _orientation[2],
+    //      _orientation[3], _orientation[4], _orientation[5],
+    // _orientation[6], _orientation[7], _orientation[8];
+    // std::cout << "theta = " << atan2(_orientation[3], _orientation[0])  <<
+    // "\n";
+    // << " | R =\n " << R << "\n";
 
     // clang-format off
     file << _timestamp / 1000.f << "," << 
@@ -531,76 +688,48 @@ void logGroundTruth(const double* _position, const double* _orientation,
 
 int main(int argc, char** argv)
 {
-    // Robot* robot = new Robot();
-    // Para ler o ground truth
     Supervisor* robot = new Supervisor();
     Node* robotNode = robot->getSelf();
-    // robotNode->getOrientation();
-    // robotNode->getVelocity();
 
     int timeStep = (int)robot->getBasicTimeStep();
     std::cout << "Timestep = " << timeStep << "\n";
 
-    unsigned long t = 0;
+    unsigned long t = 0, tSwitch = 0;
+
+    Sensor sensors[2] = {Sensor(robot->getAccelerometer("accelerometer"),
+                                robot->getGyro("gyro"), timeStep, true),
+                         Sensor(robot->getPositionSensor("left wheel sensor"),
+                                robot->getPositionSensor("right wheel sensor"),
+                                timeStep, true)};
+
+    EKF ekf(&sensors[1], &sensors[0], timeStep, robotNode);
 
     SMC controller(robot->getMotor("left wheel motor"),
-                   robot->getMotor("right wheel motor"));
+                   robot->getMotor("right wheel motor"), &ekf, timeStep);
 
-    Sensor sensors[2] = {
-        Sensor(robot->getAccelerometer("accelerometer"), robot->getGyro("gyro"),
-               timeStep, controller.getWheelDistance(),
-               controller.getWheelRadius(), true),
-        Sensor(robot->getPositionSensor("left wheel sensor"),
-               robot->getPositionSensor("right wheel sensor"), timeStep,
-               controller.getWheelDistance(), controller.getWheelRadius(),
-               true),
-    };
-
-    EKF ekf(&sensors[1], &sensors[0], timeStep);
-
-    float v = 0.7, w = 0.2;
+    float v = 0, w = 0;
 
     while (robot->step(timeStep) != -1)
     {
         t += timeStep;
-        if (t < 2 * 1000)
+        if (t < 1 * 1000)
         {
-            controller.setMotorCommand(0.0, 0.0, t);
-            continue;
+            v = w = 0.0;
+        }
+        else if (t < 1.01 * 1000)
+        {
+            v = 0.25, w = 0.5;
         }
 
-        controller.setMotorCommand(v, w, t);
-
-        for (int i = 0; i < 2; i++)
+        if (t % 3000 == 0 && t > tSwitch + 1000)
         {
-            sensors[i].update(t);
+            tSwitch = t;
+            w = -w;
         }
-        // States_t xPred = ekf.run(v, w, t);
-        ekf.run(v, w, t);
+
         logGroundTruth(robotNode->getPosition(), robotNode->getOrientation(),
                        robotNode->getVelocity(), t);
-
-        if (t > 10 * 1000)
-        {
-            if (fabs(v) > 0.01)
-            {
-                v = v - 0.01 * v / fabs(v + 1e-6);
-            }
-            else
-            {
-                v = 0;
-            }
-
-            if (fabs(w) > 0.01)
-            {
-                w = w - 0.01;
-            }
-            else
-            {
-                w = 0;
-            }
-            controller.setMotorCommand(v, w, t);
-        }
+        controller.setMotorCommand(v, w, t);
     };
 
     delete robot;
