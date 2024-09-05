@@ -28,6 +28,8 @@
 #include <random>
 #include <string>
 
+#include "spline.h"
+
 // All the webots classes are defined in the "webots" namespace
 using namespace webots;
 
@@ -98,13 +100,13 @@ typedef Eigen::Matrix<double, 5, 2> B_t;
 typedef Eigen::Matrix<double, 5, 5> P_t;
 typedef Eigen::Matrix<double, 5, 5> Q_t;
 
-// #define FULL_STATE
+#define FULL_STATE
 
 #ifdef FULL_STATE
-typedef Eigen::Matrix<double, 5, 1> Sensor_t;
-typedef Eigen::Matrix<double, 5, 5> H_t;
-typedef Eigen::Matrix<double, 5, 5> R_t;
-typedef Eigen::Matrix<double, 5, 5> K_t;
+typedef Eigen::Matrix<double, 7, 1> Sensor_t;
+typedef Eigen::Matrix<double, 7, 5> H_t;
+typedef Eigen::Matrix<double, 7, 7> R_t;
+typedef Eigen::Matrix<double, 5, 7> K_t;
 #else
 typedef Eigen::Matrix<double, 2, 1> Sensor_t;
 typedef Eigen::Matrix<double, 2, 5> H_t;
@@ -199,7 +201,18 @@ public:
     Sensor_t getReading()
     {
         Sensor_t reading;
+#ifdef FULL_STATE
+        if (type == IMU)
+        {
+            reading << 0, 0, 0, v, w, 0, 0;
+        }
+        else if (type == ENCODER)
+        {
+            reading << 0, 0, 0, 0, 0, v, w;
+        }
+#else
         reading << v, w;
+#endif // FULL_STATE
         return reading;
     }
 
@@ -275,24 +288,25 @@ public:
         firstData = 0;
 
         // clang-format off
-        A << 1.0, 0.0, 0.0,  dt, 0.0, // cos(theta)*dt
-             0.0, 1.0, 0.0,  dt, 0.0, // sin(theta)*dt
+        A << 1.0, 0.0, 0.0,  dt, 0.0, // cos(θ) t
+             0.0, 1.0, 0.0,  dt, 0.0, // sin(θ) t
              0.0, 0.0, 1.0, 0.0,  dt,
              0.0, 0.0, 0.0, 0.0, 0.0,
              0.0, 0.0, 0.0, 0.0, 0.0;
 
-        Aj << 0, 0, 0, dt, 0, //-sin(theta)*w*dt
-              0, 0, 0, dt, 0, // cos(theta)*w*dt
+        Aj << 0, 0, 0, dt, 0, //-sin(θ) ω t
+              0, 0, 0, dt, 0, // cos(θ) ω t
               0, 0, 0,  0, 0,
               0, 0, 0,  0, 0,
               0, 0, 0,  0, 0;
 
 
+        const double theta = atan2(_robot->getOrientation()[3], _robot->getOrientation()[0]);
         x << _robot->getPosition()[X], // x
              _robot->getPosition()[Y], // y
-             atan2(_robot->getOrientation()[3], _robot->getOrientation()[0]), // theta
+             theta,                    // θ
              0, // v
-             0; // w
+             0; // ω
         xModel = xEnc = xImu = x;
 
         B << 0.0, 0.0,
@@ -305,35 +319,34 @@ public:
              0; // uw
 
 #ifdef FULL_STATE
-        H << 1.0, 0.0, 0.0, 0.0, 0.0,
-             0.0, 1.0, 0.0, 0.0, 0.0,
-             0.0, 0.0, 1.0, 0.0, 0.0,
-             0.0, 0.0, 0.0, 1.0, 0.0,
-             0.0, 0.0, 0.0, 0.0, 1.0;
+        H << 1.0, 0.0, 0.0, 0.0, 0.0, // IMU[x]
+             0.0, 1.0, 0.0, 0.0, 0.0, // IMU[y]
+             0.0, 0.0, 1.0, 0.0, 0.0, // IMU[θ]
+             0.0, 0.0, 0.0, 1.0, 0.0, // IMU[v]
+             0.0, 0.0, 0.0, 0.0, 1.0, // IMU[ω]
+             0.0, 0.0, 0.0, 1.0, 0.0, // ENCODER[v]
+             0.0, 0.0, 0.0, 0.0, 1.0; // ENCODER[ω]
 #else
         H << 0.0, 0.0, 0.0, 1.0, 0.0,
              0.0, 0.0, 0.0, 0.0, 1.0;
 #endif
 
-        Q << 1e-4, 0   , 0   , 0   , 0,
-             0   , 1e-4, 0   , 0   , 0,
-             0   , 0   , 1e-4, 0   , 0,
-             0   , 0   , 0   , 1e-4, 0,
-             0   , 0   , 0   , 0   , 1e-5;
+        Q << 1e-5,    0,    0,    0,    0,
+                0, 1e-5,    0,    0,    0,
+                0,    0, 1e-4,    0,    0,
+                0,    0,    0, 1e-4,    0,
+                0,    0,    0,    0, 1e-5;
         P = Q; //*1e15;
         K.setZero();
 
 #ifdef FULL_STATE
-        Renc << 1e-4,    0,    0,    0, 0,
-                   0, 1e-4,    0,    0, 0,
-                   0,    0, 1e-4,    0, 0,
-                   0,    0,    0, 1e-4, 0,
-                   0,    0,    0,    0, 1e-4;
-        Rimu << 1e-4,    0,    0,    0, 0,
-                   0, 1e-4,    0,    0, 0,
-                   0,    0, 1e-4,    0, 0,
-                   0,    0,    0, 1e-4, 0,
-                   0,    0,    0,    0, 1e-4;
+        R << 1e-4,    0,    0,    0,    0,    0,    0, // IMU[x]     
+                0, 1e-4,    0,    0,    0,    0,    0, // IMU[y]     
+                0,    0, 1e-4,    0,    0,    0,    0, // IMU[θ]     
+                0,    0,    0, 1e-3,    0,    0,    0, // IMU[v]     
+                0,    0,    0,    0, 2e-5,    0,    0, // IMU[ω]     
+                0,    0,    0,    0,    0, 2e-4,    0, // ENCODER[v] 
+                0,    0,    0,    0,    0,    0, 1e-3; // ENCODER[ω] 
 #else
         Renc << 2e-4, 0,
                 0   , 1e-3;
@@ -382,7 +395,7 @@ private:
     K_t K;
     Sensor_t z;
     H_t H;
-    R_t Renc, Rimu;
+    R_t Renc, Rimu, R;
     Eigen::Matrix<double, 5, 5> I;
 
     void predict(double _v, double _w, unsigned long _t)
@@ -405,8 +418,13 @@ private:
     }
     void update(unsigned long _t)
     {
+#ifdef FULL_STATE
+        updateSensor(imu->getReading() + encoder->getReading(), xImu, R,
+                     "imu_ext_model", _t);
+#else
         updateSensor(imu->getReading(), xImu, Rimu, "imu_model", _t);
         updateSensor(encoder->getReading(), xEnc, Renc, "encoder_model", _t);
+#endif // FULL_STATE
     }
 
     void updateSensor(Sensor_t _z, States_t& _xSensor, R_t& _R,
@@ -417,14 +435,15 @@ private:
         A(0, 3) = cos(_xSensor(2, 0)) * dt;
         A(1, 3) = sin(_xSensor(2, 0)) * dt;
 
-        // xEnc = A * xEnc + B * z;
+#ifdef FULL_STATE
+        _xSensor = A * _xSensor + B * z(Eigen::seq(3, 4), 0);
+        z(Eigen::seq(0, 2), 0) = _xSensor(Eigen::seq(0, 2), 0);
+#else
         _xSensor = A * _xSensor + B * z;
+#endif // FULL_STATE
 
         K = P * H.transpose() * (H * P * H.transpose() + _R).inverse();
-
-        // x = x + K * (_xSensor - H * x);
         x = x + K * (z - H * x);
-
         P = (I - K * H) * P;
 
         logData(_xSensor, _t, _name);
@@ -479,9 +498,6 @@ public:
         leftMotor->setPosition(std::numeric_limits<double>::infinity());
         rightMotor->setPosition(std::numeric_limits<double>::infinity());
 
-        // referenceState << 0.5, 0.5, 0;
-        referenceState << 0.0, 0.0, M_PI_4;
-
         dt = _dt / 1000.0;
 
         controlStream = std::ofstream("data/control.csv", std::ofstream::out),
@@ -489,6 +505,27 @@ public:
             std::ofstream("data/trajectory.csv", std::ofstream::out);
         controlStream << "t,v,w,xe,ye,thetae,sigma1,sigma2\n";
         trajectoryStream << "t,x,y,theta,v,w\n";
+        state.setZero();
+
+        std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0}; // must be increasing
+        std::vector<double> Y = {0.1, 0.7, 0.6, 1.1, 0.9};
+        splinePath.set_points(X, Y, tk::spline::spline_type::cspline);
+
+        auto pathStream = std::ofstream("data/path.csv", std::ofstream::out);
+        pathStream << "x,y\n";
+
+        double y;
+        for (double x = X.at(0); x < *(X.end() - 1); x += 0.1)
+        {
+            y = splinePath(x);
+            pathX.push_back(x);
+            pathY.push_back(y);
+            pathStream << x << "," << y << "\n";
+        }
+        pathStream.close();
+        referenceState << pathX.at(0), pathY.at(0),
+            atan2(pathY.at(0), pathX.at(0));
+        pathIndex = 0;
     }
     ~SMC()
     {
@@ -549,11 +586,16 @@ private:
     States_t state;
     ControlStates_t referenceState;
     float dt;
-    static constexpr float eta1 = 15.2;
-    static constexpr float eta2 = 10.1;
+    float eta1 = 15.2;
+    float eta2 = 10.1;
+    static constexpr float epsilon = 2.0;
     static constexpr float c1 = 1.0;
     static constexpr float phi1 = 0.05;
     static constexpr float phi2 = 0.01;
+
+    tk::spline splinePath;
+    std::vector<double> pathX, pathY;
+    size_t pathIndex;
 
     std::ofstream controlStream, trajectoryStream;
 
@@ -569,14 +611,50 @@ private:
         Eigen::Matrix2d E;
         Eigen::Matrix<double, NUM_CONTROL, 3> Jn;
         Eigen::Matrix<double, 3, 2> referenceModel;
+
+        const double x = referenceState(0, 0), y = referenceState(1, 0),
+                     theta = referenceState(2, 0);
+
+        double alpha = atan2(pathY.at(pathIndex) - y + 1e-6,
+                             pathX.at(pathIndex) - x + 1e-6) -
+                       theta;
+        if (isnan(alpha))
+            alpha = 0;
+
+        float dist = sqrt(pow(x - pathX.at(pathIndex), 2) +
+                          pow(y - pathY.at(pathIndex), 2));
+        double kappa = 2.0 * sin(alpha) / dist;
+        if (isnan(kappa))
+            kappa = 0;
+
+        std::cout << "(Alpha, Kappa) = (" << alpha << ", " << kappa << ")\n";
+        _w = kappa * _v;
+
         // clang-format off
-        uRef << _v, _w;
-        referenceModel << cos(referenceState(2, 0)), 0.0,
-                          sin(referenceState(2, 0)), 0.0,
-                                                0.0, 1.0;
+        if (pathIndex == pathX.size() - 1)
+        {
+            _v = _w = 0;
+        }
+        uRef << _v,
+                _w;
+        referenceModel << cos(theta), 0.0,
+                          sin(theta), 0.0,
+                                 0.0, 1.0;
         // clang-format on
 
         referenceState += (referenceModel * uRef) * dt;
+
+        // float dist =
+        //     (referenceState(Eigen::seq(0, 1), 0) - state(Eigen::seq(0, 1),
+        //     0))
+        //         .norm();
+        if (dist < 0.1)
+        {
+            pathIndex++;
+            pathIndex = std::min(pathIndex, pathX.size() - 1);
+        }
+
+
         // double theta = referenceState(2, 0);
         // while (theta > M_PI)
         //     theta -= 2*M_PI;
@@ -708,6 +786,20 @@ int main(int argc, char** argv)
                    robot->getMotor("right wheel motor"), &ekf, timeStep);
 
     float v = 0, w = 0;
+    std::default_random_engine generator;
+    std::uniform_real_distribution<double> controlV{0, 0.5};
+    std::uniform_real_distribution<double> controlW{-1, 1};
+
+    // std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0}; // must be increasing
+    // std::vector<double> Y = {0.1, 0.7, 0.6, 1.1, 0.9};
+    // default cubic spline (C^2) with natural boundary conditions (f''=0)
+    // tk::spline s(X, Y); // X needs to be strictly increasing
+    // std::cout << "Spline\nx,y\n";
+    // for(float x = 0.1; x <= 2.0; x += 0.01)
+    // {
+    //     std::cout << x << "," << s(x) << "\n";
+    // }
+    // std::cout << "==========\n";
 
     while (robot->step(timeStep) != -1)
     {
@@ -725,6 +817,8 @@ int main(int argc, char** argv)
         {
             tSwitch = t;
             w = -w;
+            // v = controlV(generator);
+            // w = controlW(generator);
         }
 
         logGroundTruth(robotNode->getPosition(), robotNode->getOrientation(),
