@@ -52,6 +52,7 @@ using namespace webots;
 #define WHEEL_DISTANCE (0.175 * 2.0)
 
 #define FULL_STATE
+// #define PURE_PURSUIT_ONLY
 
 #define filterSize 1
 
@@ -535,8 +536,7 @@ public:
     void setMotorCommand(float _v, float _w, unsigned long _timestamp)
     {
         Control_t u = computeU(_v, _w, _timestamp);
-        // u << _v, _w;
-        state = ekf->run(saturate(u(0, 0), 0.5), saturate(u(1, 0), 1.0),
+        state = ekf->run(saturate(u(0, 0), 1.0), saturate(u(1, 0), 2.0),
                          _timestamp);
 
         u(0, 0) += controlNoise(generator);
@@ -570,17 +570,15 @@ private:
     EKF* ekf;
     float wheelRadius;
     float wheelDistance;
-    bool firstData;
     std::default_random_engine generator;
     std::normal_distribution<double> controlNoise{0, 1e-2};
 
     States_t state;
     ControlStates_t referenceState;
     float dt;
-    float eta1 = 15.2;
-    float eta2 = 10.1;
-    static constexpr float epsilon = 2.0;
-    static constexpr float c1 = 1.0;
+    float eta1 = 13.0;
+    float eta2 = 3.0;
+    static constexpr float c1 = 0.51;
     static constexpr float phi1 = 0.05;
     static constexpr float phi2 = 0.01;
 
@@ -595,11 +593,10 @@ private:
         return fmax(fmin(_val, _max), -_max);
     }
 
-    float purePursuit(float& _v)
+    float purePursuit(float& _v, ControlStates_t& _state)
     {
         float w;
-        const double x = referenceState(0, 0), y = referenceState(1, 0),
-                     theta = referenceState(2, 0);
+        const double x = _state(0, 0), y = _state(1, 0), theta = _state(2, 0);
         float dist = sqrt(pow(x - pathX.at(pathIndex), 2) +
                           pow(y - pathY.at(pathIndex), 2));
 
@@ -639,7 +636,7 @@ private:
         Eigen::Matrix<double, NUM_CONTROL, 3> Jn;
         Eigen::Matrix<double, 3, 2> referenceModel;
 
-        _w = purePursuit(_v);
+        _w = purePursuit(_v, referenceState);
 
         // clang-format off
         uRef << _v, _w;
@@ -653,9 +650,9 @@ private:
         reference =
             T(state(2, 0)) * (referenceState - state(Eigen::seq(0, 2), 0));
 
-        const double xe = reference(0, 0), ye = reference(1, 0),
+        double xe = reference(0, 0), ye = reference(1, 0),
                      te = reference(2, 0);
-        const double sigma1 = c1 * te + atan(ye), sigma2 = xe;
+        double sigma1 = c1 * te + atan(ye), sigma2 = xe;
 
         // clang-format off
         Jn << 0.0, 1.0/(1.0 + ye*ye),  c1,
@@ -672,6 +669,12 @@ private:
         // clang-format on
 
         u = -E.inverse() * (Jn * reference + switching);
+
+#ifdef PURE_PURSUIT_ONLY
+        ControlStates_t cState = state(Eigen::seq(0, 2), 0);
+        u << _v, purePursuit(_v, cState);
+        sigma1 = sigma2 = xe = ye = te = 0;
+#endif // PURE_PURSUIT_ONLY
 
         controlStream << _timestamp / 1000.f << "," << u(0, 0) << ", "
                       << u(1, 0) << "," << xe << "," << ye << "," << te << ","

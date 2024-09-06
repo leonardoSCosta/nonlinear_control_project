@@ -86,7 +86,9 @@ title('Posiçao Angular');
 grid on;
 
 figure
-plot(gndT.t, sqrt((gndT.x - ekf.x).^2 + (gndT.y - ekf.y).^2));
+plot(gndT.t, sqrt((gndT.x - ekf.x).^2 + (gndT.y - ekf.y).^2), ...
+     gndT.t, sqrt((gndT.x - traj.x).^2 + (gndT.y - traj.y).^2));
+legend({'EKF - GT', 'Path - GT'});
 title('Tracking Error');
 xlabel('t [s]');
 figure
