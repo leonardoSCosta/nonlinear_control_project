@@ -40,7 +40,20 @@ using namespace webots;
 // a controller program.
 // The arguments of the main function can be specified by the
 // "controllerArgs" field of the Robot node
-#define MAX_SIM_TIME (20000)
+
+#define ACCELEROMETER_ID 0
+#define GYROSCOPE_ID 1
+
+#define NUM_STATES 5
+#define NUM_CONTROL 2
+#define NUM_SENSORS 2
+
+#define WHEEL_RADIUS (0.07874f)
+#define WHEEL_DISTANCE (0.175 * 2.0)
+
+#define FULL_STATE
+
+#define filterSize 1
 
 typedef enum WHEELS_t
 {
@@ -56,9 +69,6 @@ typedef enum AXIS_t
     Z,
     N_AXIS
 } AXIS_t;
-
-#define ACCELEROMETER_ID 0
-#define GYROSCOPE_ID 1
 
 typedef enum SENSOR_TYPE_t
 {
@@ -85,13 +95,6 @@ struct SENSOR_CONFIG_t
     } encoder;
 } SensorConfig;
 
-#define NUM_STATES 5
-#define NUM_CONTROL 2
-#define NUM_SENSORS 2
-
-#define WHEEL_RADIUS (0.07874f)
-#define WHEEL_DISTANCE (0.175 * 2.0)
-
 typedef Eigen::Matrix<double, 2, 1> Control_t;
 typedef Eigen::Matrix<double, 5, 1> States_t;
 typedef Eigen::Matrix<double, 3, 1> ControlStates_t;
@@ -99,8 +102,6 @@ typedef Eigen::Matrix<double, 5, 5> A_t;
 typedef Eigen::Matrix<double, 5, 2> B_t;
 typedef Eigen::Matrix<double, 5, 5> P_t;
 typedef Eigen::Matrix<double, 5, 5> Q_t;
-
-#define FULL_STATE
 
 #ifdef FULL_STATE
 typedef Eigen::Matrix<double, 7, 1> Sensor_t;
@@ -331,8 +332,8 @@ public:
              0.0, 0.0, 0.0, 0.0, 1.0;
 #endif
 
-        Q << 1e-5,    0,    0,    0,    0,
-                0, 1e-5,    0,    0,    0,
+        Q << 1e-6,    0,    0,    0,    0,
+                0, 1e-6,    0,    0,    0,
                 0,    0, 1e-4,    0,    0,
                 0,    0,    0, 1e-4,    0,
                 0,    0,    0,    0, 1e-5;
@@ -366,10 +367,7 @@ public:
         predict(_v, _w, _timestamp);
         update(_timestamp);
 
-        // if (_timestamp % 500 == 0)
-        {
-            imu->updateIntegral(x(3, 0));
-        }
+        imu->updateIntegral(x(3, 0));
         logData(x, _timestamp, "ekf");
 
         return x;
@@ -507,8 +505,9 @@ public:
         trajectoryStream << "t,x,y,theta,v,w\n";
         state.setZero();
 
-        std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0}; // must be increasing
-        std::vector<double> Y = {0.1, 0.7, 0.6, 1.1, 0.9};
+        std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0,
+                                 2.1, 2.5, 3.0, 4.0}; // must be increasing
+        std::vector<double> Y = {0.1, 0.7, 0.6, 1.1, 0.9, 0.5, -0.2, -1.0, 0.0};
         splinePath.set_points(X, Y, tk::spline::spline_type::cspline);
 
         auto pathStream = std::ofstream("data/path.csv", std::ofstream::out);
@@ -575,14 +574,6 @@ private:
     std::default_random_engine generator;
     std::normal_distribution<double> controlNoise{0, 1e-2};
 
-    // float phi = 0.01;                /**< $\phi$ */
-    // static constexpr float k = 1;    /**< $k$ */
-    // static constexpr float beta = 0; /**< $\beta$ */
-    // float l = 0.2;                   /**< $l$ */
-    // float thetaE;                    /**< $\theta_e$ */
-    // float c;
-    // float d;
-    // float vx, u, dt;
     States_t state;
     ControlStates_t referenceState;
     float dt;
@@ -604,6 +595,42 @@ private:
         return fmax(fmin(_val, _max), -_max);
     }
 
+    float purePursuit(float& _v)
+    {
+        float w;
+        const double x = referenceState(0, 0), y = referenceState(1, 0),
+                     theta = referenceState(2, 0);
+        float dist = sqrt(pow(x - pathX.at(pathIndex), 2) +
+                          pow(y - pathY.at(pathIndex), 2));
+
+        if (pathIndex == pathX.size() - 1 && dist < 5e-3)
+        {
+            _v = w = 0;
+        }
+        else
+        {
+            double alpha = atan2(pathY.at(pathIndex) - y + 1e-6,
+                                 pathX.at(pathIndex) - x + 1e-6) -
+                           theta;
+            if (isnan(alpha))
+                alpha = 0;
+
+            double kappa = 2.0 * sin(alpha) / dist;
+            if (isnan(kappa))
+                kappa = 0;
+
+            if (dist < 0.1)
+            {
+                pathIndex++;
+                pathIndex = std::min(pathIndex, pathX.size() - 1);
+            }
+
+            w = kappa * _v;
+        }
+
+        return w;
+    }
+
     Control_t computeU(float _v, float _w, unsigned long _timestamp)
     {
         Control_t uRef, u, switching;
@@ -612,61 +639,17 @@ private:
         Eigen::Matrix<double, NUM_CONTROL, 3> Jn;
         Eigen::Matrix<double, 3, 2> referenceModel;
 
-        const double x = referenceState(0, 0), y = referenceState(1, 0),
-                     theta = referenceState(2, 0);
-
-        double alpha = atan2(pathY.at(pathIndex) - y + 1e-6,
-                             pathX.at(pathIndex) - x + 1e-6) -
-                       theta;
-        if (isnan(alpha))
-            alpha = 0;
-
-        float dist = sqrt(pow(x - pathX.at(pathIndex), 2) +
-                          pow(y - pathY.at(pathIndex), 2));
-        double kappa = 2.0 * sin(alpha) / dist;
-        if (isnan(kappa))
-            kappa = 0;
-
-        std::cout << "(Alpha, Kappa) = (" << alpha << ", " << kappa << ")\n";
-        _w = kappa * _v;
+        _w = purePursuit(_v);
 
         // clang-format off
-        if (pathIndex == pathX.size() - 1)
-        {
-            _v = _w = 0;
-        }
-        uRef << _v,
-                _w;
+        uRef << _v, _w;
+        const double theta = referenceState(2, 0);
         referenceModel << cos(theta), 0.0,
                           sin(theta), 0.0,
                                  0.0, 1.0;
         // clang-format on
 
         referenceState += (referenceModel * uRef) * dt;
-
-        // float dist =
-        //     (referenceState(Eigen::seq(0, 1), 0) - state(Eigen::seq(0, 1),
-        //     0))
-        //         .norm();
-        if (dist < 0.1)
-        {
-            pathIndex++;
-            pathIndex = std::min(pathIndex, pathX.size() - 1);
-        }
-
-
-        // double theta = referenceState(2, 0);
-        // while (theta > M_PI)
-        //     theta -= 2*M_PI;
-        // while (theta < M_PI)
-        //     theta += 2*M_PI;
-
-        trajectoryStream << _timestamp / 1000.0 << "," << referenceState(0, 0)
-                         << "," << referenceState(1, 0) << ","
-                         << referenceState(2, 0) << "," << _v << "," << _w
-                         << "\n";
-        trajectoryStream.flush();
-
         reference =
             T(state(2, 0)) * (referenceState - state(Eigen::seq(0, 2), 0));
 
@@ -683,15 +666,21 @@ private:
 
         switching << eta1 * saturate(sigma1, phi1),
                      eta2 * saturate(sigma2, phi2);
+        reference << _v * cos(te),
+                     _v * sin(te),
+                     _w;
         // clang-format on
-
-        reference << _v * cos(te), _v * sin(te), _w;
 
         u = -E.inverse() * (Jn * reference + switching);
 
         controlStream << _timestamp / 1000.f << "," << u(0, 0) << ", "
                       << u(1, 0) << "," << xe << "," << ye << "," << te << ","
                       << sigma1 << "," << sigma2 << "\n";
+        trajectoryStream << _timestamp / 1000.0 << "," << referenceState(0, 0)
+                         << "," << referenceState(1, 0) << ","
+                         << referenceState(2, 0) << "," << _v << "," << _w
+                         << "\n";
+        trajectoryStream.flush();
         controlStream.flush();
 
         return u;
@@ -734,10 +723,6 @@ void logGroundTruth(const double* _position, const double* _orientation,
     // R = | 3 4 5 | 21 22 23
     //     | 6 7 8 | 31 32 33
     double theta = atan2(_orientation[3], _orientation[0]);
-    // while (theta > 2.0 * M_PI)
-    //     theta -= 2.0 * M_PI;
-    // while (theta < 2.0 * M_PI)
-    //     theta += 2.0 * M_PI;
 
     // 0  1  2  3  4  5
     // vx vy vw wx wy wz
@@ -768,11 +753,8 @@ int main(int argc, char** argv)
 {
     Supervisor* robot = new Supervisor();
     Node* robotNode = robot->getSelf();
-
     int timeStep = (int)robot->getBasicTimeStep();
-    std::cout << "Timestep = " << timeStep << "\n";
-
-    unsigned long t = 0, tSwitch = 0;
+    unsigned long t = 0;
 
     Sensor sensors[2] = {Sensor(robot->getAccelerometer("accelerometer"),
                                 robot->getGyro("gyro"), timeStep, true),
@@ -781,25 +763,10 @@ int main(int argc, char** argv)
                                 timeStep, true)};
 
     EKF ekf(&sensors[1], &sensors[0], timeStep, robotNode);
-
     SMC controller(robot->getMotor("left wheel motor"),
                    robot->getMotor("right wheel motor"), &ekf, timeStep);
 
-    float v = 0, w = 0;
-    std::default_random_engine generator;
-    std::uniform_real_distribution<double> controlV{0, 0.5};
-    std::uniform_real_distribution<double> controlW{-1, 1};
-
-    // std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0}; // must be increasing
-    // std::vector<double> Y = {0.1, 0.7, 0.6, 1.1, 0.9};
-    // default cubic spline (C^2) with natural boundary conditions (f''=0)
-    // tk::spline s(X, Y); // X needs to be strictly increasing
-    // std::cout << "Spline\nx,y\n";
-    // for(float x = 0.1; x <= 2.0; x += 0.01)
-    // {
-    //     std::cout << x << "," << s(x) << "\n";
-    // }
-    // std::cout << "==========\n";
+    float v = 0.25, w = 0;
 
     while (robot->step(timeStep) != -1)
     {
@@ -810,15 +777,7 @@ int main(int argc, char** argv)
         }
         else if (t < 1.01 * 1000)
         {
-            v = 0.25, w = 0.5;
-        }
-
-        if (t % 3000 == 0 && t > tSwitch + 1000)
-        {
-            tSwitch = t;
-            w = -w;
-            // v = controlV(generator);
-            // w = controlW(generator);
+            v = 0.25;
         }
 
         logGroundTruth(robotNode->getPosition(), robotNode->getOrientation(),
