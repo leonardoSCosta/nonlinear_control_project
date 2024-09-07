@@ -104,6 +104,8 @@ typedef Eigen::Matrix<double, 5, 2> B_t;
 typedef Eigen::Matrix<double, 5, 5> P_t;
 typedef Eigen::Matrix<double, 5, 5> Q_t;
 
+typedef Eigen::Matrix<double, 4, 2> Footprint_t;
+
 #ifdef FULL_STATE
 typedef Eigen::Matrix<double, 7, 1> Sensor_t;
 typedef Eigen::Matrix<double, 7, 5> H_t;
@@ -503,28 +505,42 @@ public:
         trajectoryStream =
             std::ofstream("data/trajectory.csv", std::ofstream::out);
         controlStream << "t,v,w,xe,ye,thetae,sigma1,sigma2\n";
-        trajectoryStream << "t,x,y,theta,v,w\n";
+        trajectoryStream << "t,x,y,theta,v,w,p1x,p1y,p2x,p2y,p3x,p3y,p4x,p4y\n";
+
         state.setZero();
 
-        std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0,
-                                 2.1, 2.5, 3.0, 4.0}; // must be increasing
+        // size 0.45 0.35 0.22
+        const float width = 0.45, depth = 0.35;
+        //                X             Y
+        // clang-format off
+        footprint << -width/2.f,  depth/2.f,
+                      width/2.f,  depth/2.f,
+                      width/2.f, -depth/2.f,
+                     -width/2.f, -depth/2.f;
+        // clang-format on
+
+        // X must be increasing
+        std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0, 2.1, 2.5, 3.0, 4.0};
         std::vector<double> Y = {0.1, 0.7, 0.6, 1.1, 0.9, 0.5, -0.2, -1.0, 0.0};
         splinePath.set_points(X, Y, tk::spline::spline_type::cspline);
 
         auto pathStream = std::ofstream("data/path.csv", std::ofstream::out);
         pathStream << "x,y\n";
 
-        double y;
+        double y, theta;
         for (double x = X.at(0); x < *(X.end() - 1); x += 0.1)
         {
             y = splinePath(x);
             pathX.push_back(x);
             pathY.push_back(y);
+
             pathStream << x << "," << y << "\n";
         }
         pathStream.close();
-        referenceState << pathX.at(0), pathY.at(0),
-            atan2(pathY.at(0), pathX.at(0));
+
+        theta = atan2(pathY.at(0), pathX.at(0));
+        referenceState << pathX.at(0), pathY.at(0), theta;
+
         pathIndex = 0;
     }
     ~SMC()
@@ -574,6 +590,7 @@ private:
     std::normal_distribution<double> controlNoise{0, 1e-2};
 
     States_t state;
+    Footprint_t footprint;
     ControlStates_t referenceState;
     float dt;
     float eta1 = 13.0;
@@ -650,8 +667,7 @@ private:
         reference =
             T(state(2, 0)) * (referenceState - state(Eigen::seq(0, 2), 0));
 
-        double xe = reference(0, 0), ye = reference(1, 0),
-                     te = reference(2, 0);
+        double xe = reference(0, 0), ye = reference(1, 0), te = reference(2, 0);
         double sigma1 = c1 * te + atan(ye), sigma2 = xe;
 
         // clang-format off
@@ -679,10 +695,15 @@ private:
         controlStream << _timestamp / 1000.f << "," << u(0, 0) << ", "
                       << u(1, 0) << "," << xe << "," << ye << "," << te << ","
                       << sigma1 << "," << sigma2 << "\n";
+
+        Footprint_t auxFp = getCurrentFootprint(referenceState);
         trajectoryStream << _timestamp / 1000.0 << "," << referenceState(0, 0)
                          << "," << referenceState(1, 0) << ","
-                         << referenceState(2, 0) << "," << _v << "," << _w
-                         << "\n";
+                         << referenceState(2, 0) << "," << _v << "," << _w << ","
+                         << auxFp(0, 0) << "," << auxFp(0, 1) << ","
+                         << auxFp(1, 0) << "," << auxFp(1, 1) << ","
+                         << auxFp(2, 0) << "," << auxFp(2, 1) << ","
+                         << auxFp(3, 0) << "," << auxFp(3, 1) << "\n";
         trajectoryStream.flush();
         controlStream.flush();
 
@@ -698,6 +719,32 @@ private:
                              0.0,         0.0, 1.0;
         // clang-format on
         return rotation;
+    }
+
+    Eigen::Matrix2d rotate(double _theta)
+    {
+        Eigen::Matrix2d rot;
+        _theta = 0;
+        return rot;
+    }
+
+    Footprint_t getCurrentFootprint(ControlStates_t _pose)
+    {
+        Footprint_t rotatedFootprint;
+        Eigen::Matrix2d rotation;
+
+        // clang-format off
+        rotation << cos(_pose(2,0)), -sin(_pose(2,0)),
+                    sin(_pose(2,0)),  cos(_pose(2,0));
+        // clang-format on
+        Eigen::Matrix<double, 2, 1> xy = _pose(Eigen::seq(0, 1), 0);
+
+        for (int n = 0; n < footprint.rows(); n++)
+        {
+            rotatedFootprint.row(n) =
+                ((rotation * footprint.row(n).transpose()) + xy).transpose();
+        }
+        return rotatedFootprint;
     }
 };
 
