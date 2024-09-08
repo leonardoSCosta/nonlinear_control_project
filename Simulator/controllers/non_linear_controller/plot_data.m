@@ -1,17 +1,64 @@
 %% Plot Data
 close all; clear;
-basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Simulator/controllers/non_linear_controller/data";
+% basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Simulator/controllers/non_linear_controller/data";
+basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Data/SMC";
+
 [imu.t, imu.v, imu.w] = read_sensor(basePath + "/sensor_imu.csv");
 [enc.t, enc.v, enc.w] = read_sensor(basePath + "/sensor_encoders.csv");
-[u.t, u.v, u.w, u.xe, u.ye, u.thetae, u.sigma1, u.sigma2] = read_control(basePath + "/control.csv");
+[u.t, u.v, u.w, u.xe, u.ye, u.thetae, u.sigma1, u.sigma2, u.px, u.py] = read_control(basePath + "/control.csv");
 [ekf.t, ekf.x, ekf.y, ekf.theta, ekf.v, ekf.w] = read_states(basePath + "/ekf.csv");
 [enc_m.t, enc_m.x, enc_m.y, enc_m.theta, enc_m.v, enc_m.w] = read_states(basePath + "/encoder_model.csv");
 [imu_m.t, imu_m.x, imu_m.y, imu_m.theta, imu_m.v, imu_m.w] = read_states(basePath + "/imu_ext_model.csv");
 [math_m.t, math_m.x, math_m.y, math_m.theta, math_m.v, math_m.w] = read_states(basePath + "/math_model.csv");
 [gndT.t, gndT.x, gndT.y, gndT.theta, gndT.v, gndT.w] = read_states(basePath + "/groundTruth.csv");
-[traj.t, traj.x, traj.y, traj.theta, traj.v, traj.w] = read_states(basePath + "/trajectory.csv");
+[traj.t, traj.x, traj.y, traj.theta, traj.v, traj.w, traj.px, traj.py] = read_states_traj(basePath + "/trajectory.csv");
 [path.x, path.y, path.theta, path.w, ~, ~ ] = read_states(basePath + "/path.csv");
 
+%% Paths
+% figure;
+% plot(traj.x, traj.y, '-r', 'LineWidth', 3.0);
+% hold on;
+% grid on;
+% plot(ekf.x, ekf.y, '--b', 'LineWidth', 2.0);
+
+step = 1;
+for i = 2:step:length(traj.px)
+     plot(traj.x, traj.y, '-r', 'LineWidth', 3.0);
+     hold on; grid on;
+     plot(ekf.x, ekf.y, '--b', 'LineWidth', 2.0);
+     fill(traj.px(i, :), traj.py(i, :), 'r');
+     fill(u.px(i, :), u.py(i, :), 'b', 'FaceAlpha', 0.5);
+     axis([-0.5 4.5 -1.5 1.5]);
+     F(i-1) = getframe;
+     % pause(0.01);
+     clf;
+
+     if u.t(i) >= 30
+          break
+     end
+end
+figure;
+movie(F, 5);
+return;
+
+% close all;
+
+figure;
+clf;
+plot(traj.x, traj.y, '-r', 'LineWidth', 3.0);
+hold on;
+grid on;
+plot(ekf.x, ekf.y, '--b', 'LineWidth', 2.0);
+
+for i = 2:step:length(traj.px)
+     fill(traj.px(i, :), traj.py(i, :), 'r');
+     fill(u.px(i, :), u.py(i, :), 'b', 'FaceAlpha', 0.5);
+     if u.t(i) >= 30
+          break
+     end
+end
+axis equal;
+figure;
 
 %%
 subplot(211);
@@ -97,8 +144,10 @@ legend({'x_e', 'y_e', '\theta_e'});
 figure
 plot(u.t, u.sigma1, u.t, u.sigma2);
 legend({'\sigma_1', '\sigma_2'});
-return
+
+
 %% Animation
+return
 figure;
 hold on;
 grid on;

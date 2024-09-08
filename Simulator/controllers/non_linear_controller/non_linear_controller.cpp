@@ -51,8 +51,8 @@ using namespace webots;
 #define WHEEL_RADIUS (0.07874f)
 #define WHEEL_DISTANCE (0.175 * 2.0)
 
-#define FULL_STATE
-// #define PURE_PURSUIT_ONLY
+// #define FULL_STATE
+#define PURE_PURSUIT_ONLY
 
 #define filterSize 1
 
@@ -104,7 +104,7 @@ typedef Eigen::Matrix<double, 5, 2> B_t;
 typedef Eigen::Matrix<double, 5, 5> P_t;
 typedef Eigen::Matrix<double, 5, 5> Q_t;
 
-typedef Eigen::Matrix<double, 4, 2> Footprint_t;
+typedef Eigen::Matrix<double, 5, 2> Footprint_t;
 
 #ifdef FULL_STATE
 typedef Eigen::Matrix<double, 7, 1> Sensor_t;
@@ -233,8 +233,8 @@ private:
     double v;
     double w;
     std::default_random_engine generator;
-    std::normal_distribution<double> accNoise{0, 1e0};
-    std::normal_distribution<double> gyroNoise{0, 1e-2};
+    std::normal_distribution<double> accNoise{0, 0.055726}; // Experimental
+    std::normal_distribution<double> gyroNoise{0, 0.0204092}; // Experimental
 
     double d;
     double theta;
@@ -344,13 +344,13 @@ public:
         K.setZero();
 
 #ifdef FULL_STATE
-        R << 1e-4,    0,    0,    0,    0,    0,    0, // IMU[x]     
-                0, 1e-4,    0,    0,    0,    0,    0, // IMU[y]     
-                0,    0, 1e-4,    0,    0,    0,    0, // IMU[θ]     
-                0,    0,    0, 1e-3,    0,    0,    0, // IMU[v]     
-                0,    0,    0,    0, 2e-5,    0,    0, // IMU[ω]     
-                0,    0,    0,    0,    0, 2e-4,    0, // ENCODER[v] 
-                0,    0,    0,    0,    0,    0, 1e-3; // ENCODER[ω] 
+        R << 1e-3,    0,    0,        0,        0,    0,    0, // IMU[x]     
+                0, 1e-3,    0,        0,        0,    0,    0, // IMU[y]     
+                0,    0, 1e-2,        0,        0,    0,    0, // IMU[θ]     
+                0,    0,    0, 3.105e-3,        0,    0,    0, // IMU[v]     
+                0,    0,    0,        0, 4.165e-3,    0,    0, // IMU[ω]     
+                0,    0,    0,        0,        0, 2e-4,    0, // ENCODER[v] 
+                0,    0,    0,        0,        0,    0, 1e-3; // ENCODER[ω] 
 #else
         Renc << 2e-4, 0,
                 0   , 1e-3;
@@ -504,17 +504,19 @@ public:
         controlStream = std::ofstream("data/control.csv", std::ofstream::out),
         trajectoryStream =
             std::ofstream("data/trajectory.csv", std::ofstream::out);
-        controlStream << "t,v,w,xe,ye,thetae,sigma1,sigma2\n";
-        trajectoryStream << "t,x,y,theta,v,w,p1x,p1y,p2x,p2y,p3x,p3y,p4x,p4y\n";
+        controlStream << "t,v,w,xe,ye,thetae,sigma1,sigma2,p1x,p1y,p2x,p2y,p3x,"
+                         "p3y,p4x,p4y,p5x,p5y\n";
+        trajectoryStream << "t,x,y,theta,v,w,p1x,p1y,p2x,p2y,p3x,p3y,p4x,p4y,p5x,p5y\n";
 
         state.setZero();
 
         // size 0.45 0.35 0.22
-        const float width = 0.45, depth = 0.35;
+        const float width = 0.45/2, depth = 0.35/2;
         //                X             Y
         // clang-format off
         footprint << -width/2.f,  depth/2.f,
                       width/2.f,  depth/2.f,
+                      width/2.f+0.1,      0, // Frente
                       width/2.f, -depth/2.f,
                      -width/2.f, -depth/2.f;
         // clang-format on
@@ -686,24 +688,35 @@ private:
 
         u = -E.inverse() * (Jn * reference + switching);
 
-#ifdef PURE_PURSUIT_ONLY
         ControlStates_t cState = state(Eigen::seq(0, 2), 0);
+#ifdef PURE_PURSUIT_ONLY
         u << _v, purePursuit(_v, cState);
         sigma1 = sigma2 = xe = ye = te = 0;
 #endif // PURE_PURSUIT_ONLY
 
+        // clang-format off
+        Footprint_t auxFp = getCurrentFootprint(cState);
         controlStream << _timestamp / 1000.f << "," << u(0, 0) << ", "
                       << u(1, 0) << "," << xe << "," << ye << "," << te << ","
-                      << sigma1 << "," << sigma2 << "\n";
+                      << sigma1 << "," << sigma2 << "," 
+                      << auxFp(0, 0) << "," << auxFp(0, 1) << "," 
+                      << auxFp(1, 0) << "," << auxFp(1, 1) << "," 
+                      << auxFp(2, 0) << "," << auxFp(2, 1) << ","
+                      << auxFp(3, 0) << "," << auxFp(3, 1) << ","
+                      << auxFp(4, 0) << "," << auxFp(4, 1) << "\n";
 
-        Footprint_t auxFp = getCurrentFootprint(referenceState);
-        trajectoryStream << _timestamp / 1000.0 << "," << referenceState(0, 0)
-                         << "," << referenceState(1, 0) << ","
-                         << referenceState(2, 0) << "," << _v << "," << _w << ","
+        auxFp = getCurrentFootprint(referenceState);
+        trajectoryStream << _timestamp / 1000.0 << "," 
+                         << referenceState(0, 0) << "," 
+                         << referenceState(1, 0) << ","
+                         << referenceState(2, 0) << "," 
+                         << _v << "," << _w << "," 
                          << auxFp(0, 0) << "," << auxFp(0, 1) << ","
                          << auxFp(1, 0) << "," << auxFp(1, 1) << ","
                          << auxFp(2, 0) << "," << auxFp(2, 1) << ","
-                         << auxFp(3, 0) << "," << auxFp(3, 1) << "\n";
+                         << auxFp(3, 0) << "," << auxFp(3, 1) << ","
+                         << auxFp(4, 0) << "," << auxFp(4, 1) << "\n";
+        // clang-format on
         trajectoryStream.flush();
         controlStream.flush();
 
