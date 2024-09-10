@@ -51,10 +51,20 @@ using namespace webots;
 #define WHEEL_RADIUS (0.07874f)
 #define WHEEL_DISTANCE (0.175 * 2.0)
 
-// #define FULL_STATE
-#define PURE_PURSUIT_ONLY
+#define FULL_STATE
+// #define PURE_PURSUIT_ONLY
+// #define RUN_OPEN_LOOP
 
-#define filterSize 1
+// SNR 20dB -> 0.0171
+const float controlStd = 0.0171;
+const float targetLinearV = 0.25;
+
+// X must be increasing
+const std::vector<double> pathPointsX = {0.1, 0.4, 1.2, 1.8, 2.0,
+                                         2.1, 2.5, 3.0, 4.0};
+const std::vector<double> pathPointsY = {0.1, 0.7,  0.6,  1.1, 0.9,
+                                         0.5, -0.2, -1.0, 0.0};
+const float splineResolution = 0.1;
 
 typedef enum WHEELS_t
 {
@@ -233,7 +243,7 @@ private:
     double v;
     double w;
     std::default_random_engine generator;
-    std::normal_distribution<double> accNoise{0, 0.055726}; // Experimental
+    std::normal_distribution<double> accNoise{0, 0.055726};   // Experimental
     std::normal_distribution<double> gyroNoise{0, 0.0204092}; // Experimental
 
     double d;
@@ -347,15 +357,15 @@ public:
         R << 1e-3,    0,    0,        0,        0,    0,    0, // IMU[x]     
                 0, 1e-3,    0,        0,        0,    0,    0, // IMU[y]     
                 0,    0, 1e-2,        0,        0,    0,    0, // IMU[θ]     
-                0,    0,    0, 3.105e-3,        0,    0,    0, // IMU[v]     
-                0,    0,    0,        0, 4.165e-3,    0,    0, // IMU[ω]     
-                0,    0,    0,        0,        0, 2e-4,    0, // ENCODER[v] 
-                0,    0,    0,        0,        0,    0, 1e-3; // ENCODER[ω] 
+                0,    0,    0, 3.105e-5,        0,    0,    0, // IMU[v]     
+                0,    0,    0,        0, 4.165e-4,    0,    0, // IMU[ω]     
+                0,    0,    0,        0,        0, 4e-5,    0, // ENCODER[v] 
+                0,    0,    0,        0,        0,    0, 4e-5; // ENCODER[ω] 
 #else
-        Renc << 2e-4, 0,
-                0   , 1e-3;
-        Rimu << 1e-3, 0,
-                0   , 2e-5;
+        Renc << 3.105e-5,        0,
+                       0, 4.165e-4;
+        Rimu << 4e-5,    0,
+                   0, 4e-5;
 #endif
 
         I = Eigen::MatrixXd::Identity(5, 5);
@@ -506,12 +516,13 @@ public:
             std::ofstream("data/trajectory.csv", std::ofstream::out);
         controlStream << "t,v,w,xe,ye,thetae,sigma1,sigma2,p1x,p1y,p2x,p2y,p3x,"
                          "p3y,p4x,p4y,p5x,p5y\n";
-        trajectoryStream << "t,x,y,theta,v,w,p1x,p1y,p2x,p2y,p3x,p3y,p4x,p4y,p5x,p5y\n";
+        trajectoryStream
+            << "t,x,y,theta,v,w,p1x,p1y,p2x,p2y,p3x,p3y,p4x,p4y,p5x,p5y\n";
 
         state.setZero();
 
         // size 0.45 0.35 0.22
-        const float width = 0.45/2, depth = 0.35/2;
+        const float width = 0.45 / 2, depth = 0.35 / 2;
         //                X             Y
         // clang-format off
         footprint << -width/2.f,  depth/2.f,
@@ -521,16 +532,15 @@ public:
                      -width/2.f, -depth/2.f;
         // clang-format on
 
-        // X must be increasing
-        std::vector<double> X = {0.1, 0.4, 1.2, 1.8, 2.0, 2.1, 2.5, 3.0, 4.0};
-        std::vector<double> Y = {0.1, 0.7, 0.6, 1.1, 0.9, 0.5, -0.2, -1.0, 0.0};
-        splinePath.set_points(X, Y, tk::spline::spline_type::cspline);
+        splinePath.set_points(pathPointsX, pathPointsY,
+                              tk::spline::spline_type::cspline);
 
         auto pathStream = std::ofstream("data/path.csv", std::ofstream::out);
         pathStream << "x,y\n";
 
         double y, theta;
-        for (double x = X.at(0); x < *(X.end() - 1); x += 0.1)
+        for (double x = pathPointsX.at(0); x < *(pathPointsX.end() - 1);
+             x += splineResolution)
         {
             y = splinePath(x);
             pathX.push_back(x);
@@ -589,7 +599,7 @@ private:
     float wheelRadius;
     float wheelDistance;
     std::default_random_engine generator;
-    std::normal_distribution<double> controlNoise{0, 1e-2};
+    std::normal_distribution<double> controlNoise{0, controlStd}; // (µ, 𝞂)
 
     States_t state;
     Footprint_t footprint;
@@ -655,8 +665,9 @@ private:
         Eigen::Matrix<double, NUM_CONTROL, 3> Jn;
         Eigen::Matrix<double, 3, 2> referenceModel;
 
+#ifndef RUN_OPEN_LOOP
         _w = purePursuit(_v, referenceState);
-
+#endif // !RUN_OPEN_LOOP
         // clang-format off
         uRef << _v, _w;
         const double theta = referenceState(2, 0);
@@ -693,6 +704,10 @@ private:
         u << _v, purePursuit(_v, cState);
         sigma1 = sigma2 = xe = ye = te = 0;
 #endif // PURE_PURSUIT_ONLY
+#ifdef RUN_OPEN_LOOP
+        u << _v, _w;
+        sigma1 = sigma2 = xe = ye = te = 0;
+#endif // RUN_OPEN_LOOP
 
         // clang-format off
         Footprint_t auxFp = getCurrentFootprint(cState);
@@ -829,18 +844,32 @@ int main(int argc, char** argv)
     SMC controller(robot->getMotor("left wheel motor"),
                    robot->getMotor("right wheel motor"), &ekf, timeStep);
 
-    float v = 0.25, w = 0;
+    float v = 0, w = 0.2;
+    std::cout << "=== Config ===\n";
+    #ifdef PURE_PURSUIT_ONLY
+    std::cout << "Pure Pursuit Only\n";
+    #endif
+    #ifdef RUN_OPEN_LOOP
+    std::cout << "Open Loop\nv = " << targetLinearV << ", w = " << w << "\n";
+    #endif
+    #ifndef PURE_PURSUIT_ONLY
+    std::cout << "SMC\nv = " << targetLinearV << "\n";
+    #endif
+    std::cout << "Control Noise σ = " << controlStd << "\n";
+
 
     while (robot->step(timeStep) != -1)
     {
         t += timeStep;
+        // Espera um segundo para iniciar
         if (t < 1 * 1000)
         {
             v = w = 0.0;
         }
         else if (t < 1.01 * 1000)
         {
-            v = 0.25;
+            v = targetLinearV;
+            w = 0.2;
         }
 
         logGroundTruth(robotNode->getPosition(), robotNode->getOrientation(),

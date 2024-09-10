@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!DOCTYPE ipe SYSTEM "ipe.dtd">
 <ipe version="70218" creator="Ipe 7.2.24">
-<info created="D:20240819225003" modified="D:20240827154619"/>
+<info created="D:20240819225003" modified="D:20240909153520"/>
 <preamble>\usepackage{amsmath}</preamble>
 <ipestyle name="basic">
 <symbol name="arrow/arc(spx)">
@@ -316,13 +316,13 @@ h
 <layer name="gamma"/>
 <layer name="delta"/>
 <view layers="alpha beta delta" active="delta"/>
-<path layer="alpha" matrix="1 0 0 1 0 -128" stroke="black" pen="heavier" arrow="normal/normal" rarrow="normal/normal">
-128 768 m
-128 704 l
-192 704 l
+<path layer="alpha" stroke="black" pen="heavier" arrow="normal/normal" rarrow="normal/normal">
+128 704 m
+128 576 l
+304 576 l
 </path>
-<text matrix="1 0 0 1 0 -128" transformations="translations" pos="112 768" stroke="black" type="label" width="8.837" height="7.41" depth="3.35" valign="baseline" size="LARGE" style="math">y</text>
-<text matrix="1 0 0 1 0 -128" transformations="translations" pos="192 688" stroke="black" type="label" width="9.579" height="7.412" depth="0" valign="baseline" size="LARGE" style="math">x</text>
+<text matrix="1 0 0 1 12.1015 -59.6142" transformations="translations" pos="112 768" stroke="black" type="label" width="13.526" height="11.764" depth="0" valign="baseline" size="LARGE" style="math">Y</text>
+<text matrix="1 0 0 1 116.277 -115.454" transformations="translations" pos="192 688" stroke="black" type="label" width="15.343" height="11.764" depth="0" valign="baseline" size="LARGE" style="math">X</text>
 <path layer="gamma" stroke="black" pen="fat">
 192 640 m
 256 704 l
@@ -363,16 +363,10 @@ h
 228 668 m
 260 636 l
 </path>
-<path stroke="black" fill="black" pen="heavier" arrow="normal/tiny">
+<path stroke="black" fill="black" pen="heavier">
 244 652 m
 255.199 663.199 l
 </path>
-<path stroke="black" fill="black" pen="heavier" arrow="normal/tiny">
-244 652 m
-233.447 662.553 l
-</path>
-<text matrix="1 0 0 1 0.891884 -3.39906" transformations="translations" pos="258.651 666.651" stroke="black" type="label" width="11.207" height="5.151" depth="1.79" valign="baseline" size="large" style="math">x_r</text>
-<text matrix="1 0 0 1 -35.6827 -10.2625" transformations="translations" pos="258.651 666.651" stroke="black" type="label" width="10.262" height="5.152" depth="2.32" valign="baseline" size="large" style="math">y_r</text>
 <path matrix="1 0 0 1 -9.85693 9.85693" stroke="black" fill="black" pen="heavier" arrow="normal/tiny" rarrow="normal/tiny">
 214.348 662.348 m
 233.652 681.652 l
@@ -437,43 +431,17 @@ h
 254.835 652 m
 10.8354 0 0 10.8354 244 652 251.662 659.662 a
 </path>
-<text matrix="1 0 0 1 -2.79639 -2.79639" transformations="translations" pos="257.961 657.573" stroke="black" type="label" width="4.954" height="6.918" depth="0" valign="baseline" style="math">\theta</text>
+<text matrix="1 0 0 1 -2.79639 -2.79639" transformations="translations" pos="257.961 657.573" stroke="black" type="label" width="9.089" height="6.923" depth="1.49" valign="baseline" style="math">\theta_r</text>
 <text matrix="1 0 0 1 -5.29797 5.29797" transformations="translations" pos="123.033 564.835" stroke="black" type="label" width="7.749" height="6.808" depth="0" valign="baseline" style="math">\mathrm{O}</text>
-<path layer="delta" stroke="darkgray" pen="ultrafat">
-112 736 m
-208 736
-256 768
-352 768
-352 720
-416 768 c
-</path>
-<use matrix="1 0 0 1 -4.05068 -0.00891215" name="mark/disk(sx)" pos="240 752" size="normal" stroke="black"/>
-<path stroke="black">
-235.949 751.991 m
-272 752 l
-</path>
-<path stroke="black">
-235.949 751.991 m
-271.709 764.313 l
-</path>
-<path stroke="black">
-253.673 751.995 m
-17.7241 0 0 17.7241 235.949 751.991 252.706 757.765 a
-</path>
-<text matrix="1 0 0 1 -4.16261 -8.03814" transformations="translations" pos="256 752" stroke="black" type="label" width="9.077" height="6.919" depth="2.85" valign="baseline" style="math">\theta_q</text>
-<text matrix="1 0 0 1 -0.932999 5.09109" transformations="translations" pos="224 752" stroke="black" type="label" width="10.796" height="6.808" depth="2.85" valign="baseline" style="math">P_q</text>
-<use name="mark/disk(sx)" pos="270.772 678.772" size="normal" stroke="black"/>
-<path stroke="black" dash="dashed">
-270.772 678.772 m
-235.949 751.991 l
-</path>
-<text transformations="translations" pos="255.51 720.616" stroke="black" type="label" width="5.185" height="6.918" depth="0" valign="baseline" style="math">d</text>
-<text transformations="translations" pos="276 684" stroke="black" type="label" width="10.655" height="6.812" depth="1.49" valign="baseline" style="math">P_s</text>
-<path stroke="black" dash="dashed">
+<path layer="delta" stroke="blue" dash="dashed" pen="fat">
 244 652 m
-270.772 678.772 l
+244 576 l
 </path>
-<text matrix="1 0 0 1 1.3512 -3.07627" transformations="translations" pos="256.312 674.782" stroke="black" type="label" width="3.169" height="6.918" depth="0" valign="baseline" style="math">l</text>
-<text transformations="translations" pos="151.354 741.037" stroke="black" type="label" width="17.704" height="7.473" depth="2.49" valign="baseline" style="math">\rho(q)</text>
+<path stroke="blue" dash="dashed" pen="fat">
+244 652 m
+128 652 l
+</path>
+<text matrix="1 0 0 1 119.384 -86.5625" transformations="translations" pos="117.036 652.851" stroke="black" type="label" width="15.678" height="7.415" depth="2.58" valign="baseline" size="LARGE" style="math">x_r</text>
+<text matrix="1 0 0 1 -6.85287 -3.60677" transformations="translations" pos="117.036 652.851" stroke="black" type="label" width="14.318" height="7.41" depth="3.35" valign="baseline" size="LARGE" style="math">y_r</text>
 </page>
 </ipe>

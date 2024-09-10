@@ -9,6 +9,12 @@
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
+\usepackage{siunitx}
+
+\sisetup{exponent-product={\cdot}, per-mode = symbol}
+
+\DeclareSIUnit\lsb{LSB}
+
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \begin{document}
@@ -58,6 +64,27 @@ Kalman Filter (KF), or, Extended Kalman Filter (EKF) in case the system in
 nonlinear. The KF is capable of performing sensor fusion and optimally
 predicting the system's states~\cite{thrun2005probabilistic}.
 
+\section{Objective}
+
+The objective of this paper is to implement a control strategy that allows a
+differential drive robot to autonomously follow a path while self localizing
+using its embedded sensors.
+
+According to~\cite{mu2017nonlinear}, many control techniques have been applied
+to the path tracking problem, such as: backstepping, Lyapunov based control,
+input-output linearization and feedback control, however, they have shown
+issues when deploying to a real robot, or are too complicated to design.
+Therefore, a Sliding Mode approach is used in this paper due to its
+insensibility to uncertainties acting in the input channel and easier
+implementation on the robot.
+
+In order for the robot to track a path, it needs full knowledge about its
+states, this is achieved by using an Extended Kalman Filter, which is capable
+of fusing multiple sensor data to achieve an optimal estimate of the system's
+states.
+
+\section{System Modelling}
+
 \subsection{System Model}
 
 The robot studied in this paper can be seen on Fig~\ref{fig:robot_model}.
@@ -75,11 +102,11 @@ represented by:
 
 \begin{align}
 	\begin{cases}
-		\dot x      & = v \cos{\theta}                                 \\
-		\dot y      & = v \sin{\theta}                                 \\
-		\dot \theta & = \omega                                         \\
-		v           & = \frac{R}{2}\left( \omega_l + \omega_r \right)  \\
-		\omega      & = \frac{R}{L} \left( \omega_r - \omega_l \right)
+		\dot x_r      & = v \cos{\theta_r}                               \\
+		\dot y_r      & = v \sin{\theta_r}                               \\
+		\dot \theta_r & = \omega                                         \\
+		v             & = \frac{R}{2}\left( \omega_l + \omega_r \right)  \\
+		\omega        & = \frac{R}{L} \left( \omega_r - \omega_l \right)
 	\end{cases}
 \end{align}
 
@@ -104,7 +131,7 @@ which represents how many pulses the encoder sends for a full revolution of its
 disc~\cite{siegwart2011introduction}. However, the simulator used in this work
 implements absolute encoders, which means that the encoders will output the
 position of the motor in radians. The simulator allows configuring the standard
-deviation of the Gaussian noise and resolution of the encoder.
+deviation of the Gaussian noise of the encoder.
 
 Since the encoder measures the angular position of each wheel, it is possible
 to use this information to directly calculate the pose of the robot without
@@ -139,7 +166,8 @@ our robot only moves in a plane and has a nonholonomic constraint, which limits
 its motion to the $ x $ axis, we only have interest in the following
 measurements: ($ \ddot x_{acc},\; \dot{yaw}$).
 
-Similar to the encoder model~\cite{giorgi2024}, the IMU model can be represented by:
+Similar to the encoder model~\cite{giorgi2024}, the IMU model can be
+represented by:
 
 \begin{align}
 	\begin{cases}
@@ -151,9 +179,159 @@ Similar to the encoder model~\cite{giorgi2024}, the IMU model can be represented
 	\end{cases}\label{eq:imu_model}
 \end{align}
 
-\subsection{Extended Kalman Filter}
+\section{Extended Kalman Filter}
 
-\subsection{Sliding Mode Control}
+The Kalman Filter (KF) is one technique used to implement the Bayes
+filter~\cite{thrun2005probabilistic}. The idea begin the KF is to model the
+system state as a Gaussian probability distribution which is updated by the
+system's model prediction and sensor measurements. The KF is divided in two
+steps: prediction and update
+
+\begin{align}
+	\text{Prediction } &
+	\begin{cases}
+		\mathbf{\bar x_{k}} & = A \mathbf{x_{k-1}} + B \mathbf{u_{k}} \\
+		\bar \Sigma_{k}     & = A \Sigma_{k-1} A^T + Q
+	\end{cases} \\
+	\text{Update }     &
+	\begin{cases}
+		K              & = \bar\Sigma_{k} H^T(H\bar\Sigma_{k}H^T + R)^{-1}                               \\
+		\mathbf{x_{k}} & = \mathbf{\bar x_{k}} + K \left( \mathbf{z_{k}} - H \mathbf{\bar x_{k}} \right) \\
+		\Sigma_{k}     & = (I - KH)\bar\Sigma_{k}
+	\end{cases}
+\end{align}
+
+\noindent where, $ A $ and $ B $ are the system's model, $ \mathbf{\bar x_{k}}
+$ and $ \bar\Sigma_{k} $ are the predicted state and covariance, respectively,
+at instant $ k $, $ Q $ is the model covariance, $ K $ is the Kalman Gain, $ H
+$ is the matrix that relates the system's states to system's measurements, $
+	\mathbf{z_k} $ are the system's measurements and $ I $ is the identity
+matrix~\cite{thrun2005probabilistic}.
+
+The KF is only applicable for linear systems, when there are non-linearities
+one possible alternative is the Extended Kalman Filter (EKF), which only
+differs by applying a Taylor expansion around the operation point to linearize
+the system~\cite{thrun2005probabilistic}. In this paper, only the system is
+non-linear, therefore, it is only needed to linearize the system's model
+matrixes $ A $ and $ B $. This only changes the prediction step to
+
+\begin{equation}
+	\text{Prediction }
+	\begin{cases}
+		\mathbf{\bar x_{k}} & = g\left(\mathbf{x_{k-1}}, \mathbf{u_{k}}\right) \\
+		\bar \Sigma_{k}     & = G_{k} \Sigma_{k-1} G_{k}^T + Q
+	\end{cases}
+\end{equation}
+
+\noindent where, $ G_{k} $ is the Jacobian of the system's model.
+
+Therefore, the full EKF model is described as follows
+
+\begin{equation}
+	A_{k}         = \begin{bmatrix}
+		1 & 0 & 0 & \cos(\theta_{r, k})\Delta_t & 0        \\
+		0 & 1 & 0 & \sin(\theta_{r, k})\Delta_t & 0        \\
+		0 & 0 & 1 & 0                           & \Delta_t \\
+		0 & 0 & 0 & 0                           & 0        \\
+		0 & 0 & 0 & 0                           & 0
+	\end{bmatrix},
+	\mathbf{x_k}   = \begin{bmatrix}
+		x_{r, k} \\ y_{r, k} \\ \theta_{r, k} \\ v_{k} \\ \omega_k
+	\end{bmatrix}
+\end{equation}
+
+\begin{equation}
+	\mathbf{u_k}  = \begin{bmatrix}
+		u_{v, k} \\ u_{\omega, k}
+	\end{bmatrix}                                                                                            \\
+\end{equation}
+
+\begin{equation}
+	B             = \begin{bmatrix}
+		0 & 0 \\
+		0 & 0 \\
+		0 & 0 \\
+		1 & 0 \\
+		0 & 1
+	\end{bmatrix}, G_{k} = \begin{bmatrix}
+		0 & 0 & 0 & -\sin(\theta_{r, k})\omega_k\Delta_t & 0 \\
+		0 & 0 & 0 & \cos(\theta_{r, k})\omega_k\Delta_t  & 0 \\
+		0 & 0 & 0 & 0                                    & 0 \\
+		0 & 0 & 0 & 0                                    & 0 \\
+		0 & 0 & 0 & 0                                    & 0
+	\end{bmatrix}
+\end{equation}
+
+\begin{equation}
+	Q             = \left[\begin{smallmatrix}
+			\num{1e-6} & 0          & 0          & 0          & 0          \\
+			0          & \num{1e-6} & 0          & 0          & 0          \\
+			0          & 0          & \num{1e-4} & 0          & 0          \\
+			0          & 0          & 0          & \num{1e-4} & 0          \\
+			0          & 0          & 0          & 0          & \num{1e-5}
+		\end{smallmatrix}\right]
+\end{equation}
+
+\begin{equation}
+	H             = \begin{bmatrix}
+		1 & 0 & 0 & 0 & 0 \\
+		0 & 1 & 0 & 0 & 0 \\
+		0 & 0 & 1 & 0 & 0 \\
+		0 & 0 & 0 & 1 & 0 \\
+		0 & 0 & 0 & 0 & 1 \\
+		0 & 0 & 0 & 1 & 0 \\
+		0 & 0 & 0 & 0 & 1
+	\end{bmatrix}, \mathbf{z_k} = \begin{bmatrix}
+		x_{r,\text{imu}}       \\
+		y_{r,\text{imu}}       \\
+		\theta_{r, \text{imu}} \\
+		v_{\text{imu}}         \\
+		\omega_{\text{imu}}    \\
+		v_{\text{enc}}         \\
+		\omega_{\text{enc}}
+	\end{bmatrix}
+\end{equation}
+
+\begin{equation}
+	R             = \left[\begin{smallmatrix}
+			\num{1e-3} & 0          & 0                       & 0              & 0              & 0          & 0          \\
+			0          & \num{1e-3} & 0                       & 0              & 0              & 0          & 0          \\
+			0          & 0          & \num{1e-2}              & 0              & 0              & 0          & 0          \\
+			0          & 0          & 0                       & \num{3.105e-5} & 0              & 0          & 0          \\
+			0          & 0          & 0                       & 0              & \num{4.165e-4} & 0          & 0          \\
+			0          & 0          & 0                       & 0              & 0              & \num{4e-5} & 0          \\
+			0          & 0          & 0                       & 0              & 0              & 0          & \num{4e-5}
+		\end{smallmatrix}\right]
+\end{equation}
+
+The model's covariance matrix $ Q $ was adjusted empirically and the sensor's
+covariance matrix $ R $ was adjusted based on previous studies. The IMU
+resolution was adjusted based on the MPU6050 datasheet, which a popular and low
+cost IMU. Hence, we have the following:
+
+\begin{itemize}
+	\item Accelerometer
+	      \begin{itemize}
+		      \item Range: $ \pm \qty{2}{\g} \approx \pm
+			            \qty{19.62}{\meter\per\second\squared} $, $ \qty{16}{\bit} $
+		      \item Sensitivity: $ \qty{16348}{\bit\per\g} $
+		      \item Resolution: $ = \displaystyle\frac{4}{2^{16}}\num{9.81} = \qty{598.753e-6}{\bit\meter\per\second\squared} $
+		      \item Noise Standard Deviation: $ = \qty{55.726e-3}{\meter\per\second\squared}$
+	      \end{itemize}
+	\item Gyroscope
+	      \begin{itemize}
+		      \item Range: $ \pm \qty{250}{\degree\per\second} $, $ \qty{16}{\bit} $
+		      \item Sensitivity: $ \qty{131}{\bit\second\per\degree} $
+		      \item Resolution: $ =
+			            \displaystyle\frac{500}{2^{16}}\displaystyle\frac{\pi}{180} =
+			            \qty{133.158e-6}{\bit\radian\per\second} $
+		      \item Noise Standard Deviation: $ = \qty{20.409e-3}{\radian\per\second}$
+	      \end{itemize}
+\end{itemize}
+
+For the encoder the resolution cannot be modified.
+
+\section{Sliding Mode Control}
 
 The control strategy used in this work is based on the Sliding Mode Controller
 (SMC)~\cite{slotine1991applied}. Which consists of making the system reach a
@@ -163,23 +341,23 @@ a sliding function, design the controller such that the sliding condition is
 met.
 
 Assuming that the reference trajectory is model based, with reference
-coordinates $ q_r = \text{col}(q_{xr}, q_{yr}, \theta_r) $, and reference
-velocities $ u_r = \text{col}(v_r(t), \omega_r(t)) $, the dynamics
+coordinates $ \mathbf{x_m} = \text{col}(x_{m}, y_{m}, \theta_m) $, and reference
+velocities $ \mathbf{u_m} = \text{col}(v_m(t), \omega_m(t)) $, the dynamics
 are~\cite{mu2017nonlinear}:
 
 \begin{align}
 	\begin{bmatrix}
-		\dot q_{xr}
-		\dot q_{yr}
-		\dot \theta_{r}
+		\dot x_{m} \\
+		\dot y_{m} \\
+		\dot \theta_{m}
 	\end{bmatrix} & = \begin{bmatrix}
-		                  \cos\theta_r & 0 \\
-		                  \sin\theta_r & 0 \\
+		                  \cos\theta_m & 0 \\
+		                  \sin\theta_m & 0 \\
 		                  0            & 1
 	                  \end{bmatrix}
 	\begin{bmatrix}
-		v_r(t)      \\
-		\omega_r(t) \\
+		v_m(t)      \\
+		\omega_m(t) \\
 	\end{bmatrix}
 \end{align}
 
@@ -187,19 +365,19 @@ Then, according to~\cite{mu2017nonlinear}, the objective of the model-based
 tracking is to design a controller such that
 
 \begin{equation*}
-	\lim_{t\rightarrow\infty} \| q_r - q \| = 0
+	\lim_{t\rightarrow\infty} \| \mathbf{x_m} - \mathbf{x_r} \| = 0
 \end{equation*}
 
 Therefore, it is possible to define the state error
 
 \begin{equation*}
-	q_e = \tilde T(q)(q_r - q)
+	\mathbf{x_e} = \tilde T(\mathbf{x})(\mathbf{x_m} - \mathbf{x_r})
 \end{equation*}
 
 \noindent where
 
 \begin{equation}
-	\tilde T(q) = \begin{bmatrix}
+	\tilde T(\mathbf{x}) = \begin{bmatrix}
 		\cos\theta  & \sin\theta & 0 \\
 		-\sin\theta & \cos\theta & 0 \\
 		0           & 0          & 1
@@ -214,9 +392,9 @@ Hence, the error model~\cite{mu2017nonlinear} can be described by
 		\dot y_e \\
 		\dot \theta_{e}
 	\end{bmatrix} = \begin{bmatrix}
-		v_r\cos\theta_e \\
-		v_r\sin\theta_e \\
-		\omega_r
+		v_m\cos\theta_e \\
+		v_m\sin\theta_e \\
+		\omega_m
 	\end{bmatrix} +
 	\begin{bmatrix}
 		-1 & y_e  \\
@@ -235,7 +413,8 @@ law that stabilizes the error model to the origin~\cite{mu2017nonlinear}.
 
 \section{Control Design}
 
-The tracking problem is considered based on the constraint that $ v_r > 0 $, therefore, by considering the domain:
+The tracking problem is considered based on the constraint that $ v_m > 0 $,
+therefore, by considering the domain:
 
 \begin{equation}
 	\Omega = \{ (x_e, y_e , \theta_e) | x_e > -c_1(1+y_e^2), y_e \in \mathbb{R}, |\theta_e| \leq \pi \}
@@ -271,7 +450,7 @@ stable~\cite{mu2017nonlinear}, i.e., for $ \sigma = 0 $
 \noindent hence, the remaining dynamics are:
 
 \begin{equation}
-	\dot y_e = v_r\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}.
+	\dot y_e = v_m\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}.
 \end{equation}
 
 Therefore, by choosing the Lyapunov function~\cite{mu2017nonlinear}
@@ -283,10 +462,10 @@ Therefore, by choosing the Lyapunov function~\cite{mu2017nonlinear}
 \noindent with derivative
 
 \begin{equation}
-	\dot V = y_e\dot y_e = v_r\underbrace{\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}}_{\sin(-a) = -\sin(a)}y_e.
+	\dot V = y_e\dot y_e = v_m\underbrace{\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}}_{\sin(-a) = -\sin(a)}y_e.
 \end{equation}
 
-Thus, the derivative of the Lyapunov is negative definite for $ v_r > 0 $,
+Thus, the derivative of the Lyapunov is negative definite for $ v_m > 0 $,
 which renders the sliding surface asymptotically stable~\cite{mu2017nonlinear}.
 
 According to~\cite{mu2017nonlinear}, it is possible to define the control $ u $
@@ -294,9 +473,9 @@ as
 
 \begin{equation}
 	u = -E^{-1}\left( J_n \begin{bmatrix}
-			v_r\cos\theta_e \\
-			v_r\sin\theta_e \\
-			\omega_r
+			v_m\cos\theta_e \\
+			v_m\sin\theta_e \\
+			\omega_m
 		\end{bmatrix} +
 	\begin{bmatrix}
 			\eta_1 \text{sat}(\sigma_1, \phi_1) \\
@@ -306,7 +485,7 @@ as
 \end{equation}
 
 \noindent where, $ \sigma_{1,2} $ are defined in \eqref{eq:sliding_fun}, $
-\eta_{1,2} $ are positive reaching gains, $ \phi_{1,2} $ are the boundary layer
+	\eta_{1,2} $ are positive reaching gains, $ \phi_{1,2} $ are the boundary layer
 parameters to eliminate the chattering effect, $ J_n $ is the Jacobian Matrix
 of the sliding functions
 
@@ -326,31 +505,58 @@ of the sliding functions
 	\end{bmatrix}.
 \end{equation}
 
-Matrix $ E $ is invertible for $ q_e \in \Omega $ where $ \Omega $ is defined
-in \eqref{eq:domain}.
+Matrix $ E $ is invertible for $ \mathbf{x_e} \in \Omega $ where $ \Omega $ is
+defined in \eqref{eq:domain}.
 
 The proof that the controller $ u $ follows the sliding condition can be seen
 on~\cite{mu2017nonlinear}.
 
-% For the trajectory tracking task, the following control requirements are proposed:
-%
-% \begin{itemize}
-% 	\item Reach Time: Since the robot usually already starts on the trajectory
-% 	      and is expected to slowly deviate from it, a short reach time of $
-% 		      0.2\,s $ is reasonable.
-% 	\item Settling Time: The same rationale used for the reach time also
-% 	      applies to the settling time, thus, a reasonable value is $ 0.5\,s $.
-% \end{itemize}
-%
-% These requirements lead to the following parameters of the SMC:
-%
-% \begin{itemize}
-% 	\item $ 4\lambda = 0.5 \implies \lambda = 0.125$
-% 	\item $t_r = \frac{s(0)}{\eta} \implies \eta = \frac{s(0)}{0.2} $
-% \end{itemize}
+\subsection{Requirements}
 
-\section*{Acknowledgment}
+The control requirements are that the robot must follow the determined path
+with a tracking error lower than $ \qty{10}{\centi\meter} $ in the presence of
+input channel uncertainty.
 
+The robot must also be able to localize itself with a precision of at least $
+	\qty{10}{\centi\meter} $ with noisy data from the sensors.
+
+\section{Methodology}
+
+In order to verify the effectiveness of the SMC, it will be compared against
+the Pure Pursuit algorithm in three input channel levels of uncertainty, that
+is $ \sigma_{\mathbf{u}} = \{ \numlist{0.02; 0.2; 0.3; 0.5} \} $. During the
+experiment, the robot must follow a path defined by the spline seen on
+Fig.~\ref{fig:spline_path}.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/spline.eps}}
+	\caption{Robot Spline Path.}
+	\label{fig:spline_path}
+\end{figure}
+
+To evaluate the control strategies, the plots for: robot trajectory,
+trajectory and localization tracking errors will be shown.
+
+\section{Results}
+\subsection{Sliding Mode Control}
+
+\section{Conclusion}
+
+Based on the results seen on the experiments, it is possible to see that the
+SMC is indeed robust for input channel uncertainties. Even for a noise almost
+as high as the target velocity itself, it is capable of achieving the desired
+control requirements.
+
+The localization also proved itself robust enough for the amount of noise that
+was used for the sensors and control input. Even when the input noise is around
+$ 0.3 $ standard deviation, the EKF is capable of localizing the robot within
+less than $ \qty{10}{\centi\meter} $ accuracy for most of the trajectory.
+
+For future works, it would be interesting to test the robot under input delay
+uncertainty to see if the SMC still meets the requirements, as well as testing
+in a real robot.
+
+% \section*{Acknowledgment}
 
 \bibliographystyle{unsrt}
 \bibliography{References}

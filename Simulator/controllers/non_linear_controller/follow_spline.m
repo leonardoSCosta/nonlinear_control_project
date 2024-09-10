@@ -1,9 +1,12 @@
 %% Follow Spline
 close all; clear;
-load spline_data.mat;
+% load spline_data.mat;
 
-basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Simulator/controllers/non_linear_controller/data";
+basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Simulator/controllers/non_linear_controller/data/OPEN_LOOP";
 [path.x, path.y, path.theta, path.w, ~, ~ ] = read_states(basePath + "/path.csv");
+
+pathPointsX = [0.1, 0.4, 1.2, 1.8, 2.0, 2.1, 2.5, 3.0, 4.0];
+pathPointsY = [0.1, 0.7,  0.6,  1.1, 0.9, 0.5, -0.2, -1.0, 0.0];
 
 % sp_theta = atan2(path.y, path.x);
 A = [1*0, 0;
@@ -13,9 +16,16 @@ states = [path.x(1); path.y(1); path.theta(1)];
 traj = [];
 
 % subplot(121);
-% plot(path.x, path.y);
-% title('Spline');
-% xlabel('x'); ylabel('y');
+plot([path.x; 4], [path.y; 0], 'LineWidth', 1.5);
+hold on;
+plot(pathPointsX, pathPointsY, 'or', 'MarkerSize', 10);
+title('Spline');
+xlabel('x'); ylabel('y');
+legend({'Spline', 'Path Points'})
+grid on;
+axis equal;
+ax = gca;
+ax.FontSize = 16;
 % subplot(122);
 % plot(path.theta); hold on; grid on;
 % plot(diff(path.theta)/0.01);
