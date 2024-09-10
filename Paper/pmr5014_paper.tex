@@ -576,11 +576,21 @@ sensors.
 \section{Methodology}
 
 In order to verify the effectiveness of the SMC, it will be compared against
-the Pure Pursuit (PP) algorithm in three input channel levels of uncertainty, that
-is $ \sigma_{\mathbf{u}} = \{ \numlist{0.02; 0.2; 0.5} \} $. During the
-experiment, the robot must follow a path defined by the spline seen on
-Fig.~\ref{fig:spline_path}. The spline begins at $[x;y] = [0.1;\;0.1] $, while
-the system begins at $ [x_r;y_r] = [-0.2;\;-0.3] $.
+the Pure Pursuit (PP) algorithm in three input channel levels of uncertainty,
+that is $ \sigma_{\mathbf{u}} = \{ \numlist{0.02; 0.2; 0.5} \} $,
+Fig.~\ref{fig:noise_level} shows an example of these noise levels applied to a
+velocity step of amplitude $ A $.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/noise_levels.eps}}
+	\caption{Example of control input noise levels.}
+	\label{fig:noise_level}
+\end{figure}
+
+During the experiment, the robot must follow a path defined by the spline seen
+on Fig.~\ref{fig:spline_path}. The spline begins at $[x;y] = [0.1;\;0.1] $,
+while the system begins at $ [x_r;y_r] = [-0.2;\;-0.3] $. The desired linear
+velocity $ v_m = \qty{0.25}{\meter\per\second} $.
 
 \begin{figure}[!htbp]
 	\centerline{\includegraphics[width=\linewidth]{./figures/spline.eps}}
