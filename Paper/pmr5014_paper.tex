@@ -10,6 +10,7 @@
 \usepackage{textcomp}
 \usepackage{xcolor}
 \usepackage{siunitx}
+\usepackage{url}
 
 \sisetup{exponent-product={\cdot}, per-mode = symbol}
 
@@ -33,6 +34,19 @@
 \maketitle
 
 \begin{abstract}
+
+In this paper, a control strategy based on a Sliding Mode Control (SMC) and an
+Extended Kalman Filter (EKF) is proposed to solve the path tracking problem for
+a differential drive robot with control input uncertainty. First, the EKF is
+modelled considering the system's model, an encoder sensor and an Inertial
+Measurement Unit (IMU). Then, an SMC is designed in order to track a path
+modelled as a reference state. The SMC is compared against the Pure Pursuit
+algorithm and its robustness is evaluated with different levels of control
+input noise. The results have shown that the SMC is capable of guaranteeing
+path tracking precision with noise levels close to the actual magnitude of the
+desired velocity, and the EKF is also capable of localizing the robot under
+such circumstances.
+
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -331,6 +345,44 @@ cost IMU. Hence, we have the following:
 
 For the encoder the resolution cannot be modified.
 
+An open loop simulation was performed in order to see if the EKF is able to
+observe the system's states. The results for state estimation, estimation error
+and sensor measurements can be seen on
+Fig.~\ref{fig:open_loop_states},~\ref{fig:open_loop_tracking}
+and~\ref{fig:open_loop_measure}, respectively.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/open_loop_states.eps}}
+	\caption{State estimation in open loop for $ [v, \omega] = [0.25,\,0.2] $.}
+	\label{fig:open_loop_states}
+\end{figure}
+
+The model output is used as baseline comparison, it is the system state
+estimation considering only the mathematical model of the robot, without sensor
+measurements. It is possible to see that the EKF has a better estimate overall.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/open_loop_tracking.eps}}
+	\caption{State estimation error.}
+	\label{fig:open_loop_tracking}
+\end{figure}
+
+Fig.~\ref{fig:open_loop_tracking} clearly shows that the EKF state estimation
+error doesn't grow significantly with time, staying below $
+\qty{10}{\centi\meter} $ and $ \qty{2}{\degree} $ throughout the whole
+simulation.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/open_loop_measure.eps}}
+	\caption{Sensor measurements.}
+	\label{fig:open_loop_measure}
+\end{figure}
+
+Fig.~\ref{fig:open_loop_measure} shows the sensor measurements. It is possible
+to see that there is a lot of noise, specially in the encoder data, but that is
+expected since we have to compute the derivative of the signal, this procedure
+amplifies the noise.
+
 \section{Sliding Mode Control}
 
 The control strategy used in this work is based on the Sliding Mode Controller
@@ -514,19 +566,21 @@ on~\cite{mu2017nonlinear}.
 \subsection{Requirements}
 
 The control requirements are that the robot must follow the determined path
-with a tracking error lower than $ \qty{10}{\centi\meter} $ in the presence of
-input channel uncertainty.
+with a tracking error lower than $ \qty{10}{\centi\meter} $ and $
+\qty{10}{\degree} $ in the presence of input channel uncertainty.
 
 The robot must also be able to localize itself with a precision of at least $
-	\qty{10}{\centi\meter} $ with noisy data from the sensors.
+\qty{10}{\centi\meter} $ and $ \qty{10}{\degree} $ with noisy data from the
+sensors.
 
 \section{Methodology}
 
 In order to verify the effectiveness of the SMC, it will be compared against
-the Pure Pursuit algorithm in three input channel levels of uncertainty, that
-is $ \sigma_{\mathbf{u}} = \{ \numlist{0.02; 0.2; 0.3; 0.5} \} $. During the
+the Pure Pursuit (PP) algorithm in three input channel levels of uncertainty, that
+is $ \sigma_{\mathbf{u}} = \{ \numlist{0.02; 0.2; 0.5} \} $. During the
 experiment, the robot must follow a path defined by the spline seen on
-Fig.~\ref{fig:spline_path}.
+Fig.~\ref{fig:spline_path}. The spline begins at $[x;y] = [0.1;\;0.1] $, while
+the system begins at $ [x_r;y_r] = [-0.2;\;-0.3] $.
 
 \begin{figure}[!htbp]
 	\centerline{\includegraphics[width=\linewidth]{./figures/spline.eps}}
@@ -534,27 +588,209 @@ Fig.~\ref{fig:spline_path}.
 	\label{fig:spline_path}
 \end{figure}
 
+The SMC was adjusted experimentally to the following parameters:
+
+\begin{itemize}
+	\item $ \eta_{1,2} = \numlist{13; 3}$
+	\item $ \phi_{1,2} = \numlist{0.05; 0.01}$
+	\item $ c_1 = 0.51 $
+\end{itemize}
+
 To evaluate the control strategies, the plots for: robot trajectory,
 trajectory and localization tracking errors will be shown.
 
+All the code is available online at
+\url{https://gitlab.com/leo_costa/nonlinear_control_project}.
+
 \section{Results}
-\subsection{Sliding Mode Control}
+
+\subsection{Low Input Noise}
+
+For $ \sigma_{\mathbf{u}} = 0.02$ it is possible to see the results for the SMC
+in Fig.~\ref{fig:smc_low_sliding},~\ref{fig:smc_low_states}
+and~\ref{fig:smc_low_tracking}, and for the Pure Pursuit in
+Fig.~\ref{fig:pure_low_states} and~\ref{fig:pure_low_tracking}.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_low_sliding.eps}}
+	\caption{SMC low input noise, sliding surfaces.}
+	\label{fig:smc_low_sliding}
+\end{figure}
+
+One of the most important signals to measure is the sliding surface of the SMC,
+this can be seen on Fig.~\ref{fig:smc_low_sliding}, this shows that the SMC is
+working properly, and the system is reaching the sliding phase within $
+\qty{10}{\second} $.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_low_states.eps}}
+	\caption{SMC low input noise, robot trajectory.}
+	\label{fig:smc_low_states}
+\end{figure}
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/pure_low_states.eps}}
+	\caption{Pure Pursuit low input noise, robot trajectory.}
+	\label{fig:pure_low_states}
+\end{figure}
+
+By comparing Fig.~\ref{fig:smc_low_states} and Fig.~\ref{fig:pure_low_states},
+it is possible to see that the SMC quickly drives the robot to the desired
+path, while the PP only reaches the desired path roughly in its half. Regarding
+the tracking of the angle $ \theta $, the SMC is capable of instantly tracking
+it while minimizing the linear error over time.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_low_tracking.eps}}
+	\caption{SMC low input noise, tracking and localization error.}
+	\label{fig:smc_low_tracking}
+\end{figure}
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/pure_low_tracking.eps}}
+	\caption{Pure Pursuit low input noise, tracking and localization error.}
+	\label{fig:pure_low_tracking}
+\end{figure}
+
+The localization (EKF) and path tracking (Traj) error plots,
+Fig.~\ref{fig:smc_low_tracking} and Fig.~\ref{fig:pure_low_tracking}, show that
+the SMC is able to easily achieve the control requirements, while the PP slowly
+deviated from the limit on the linear tracking distance, this happens due to
+the input noise that affects the robot when it should be standing still.
+
+Regarding localization, it doesn't seem to be affected by the control strategy
+in this case.
+
+\subsection{Medium Input Noise}
+
+For $ \sigma_{\mathbf{u}} = 0.2$ it is possible to see the results in
+Fig.~\ref{fig:smc_med_sliding},~\ref{fig:smc_med_states}
+and~\ref{fig:smc_med_tracking}, and for the Pure Pursuit in
+Fig.~\ref{fig:pure_med_states} and~\ref{fig:pure_med_tracking}.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_med_sliding.eps}}
+	\caption{SMC medium input noise, sliding surfaces.}
+	\label{fig:smc_med_sliding}
+\end{figure}
+
+Even with a noise one order of magnitude higher, the system still reaches the
+sliding surface within $ \qty{10}{\second} $, showing signs of robustness to
+input noise.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_med_states.eps}}
+	\caption{SMC medium input noise, robot trajectory.}
+	\label{fig:smc_med_states}
+\end{figure}
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/pure_med_states.eps}}
+	\caption{Pure Pursuit medium input noise, robot trajectory.}
+	\label{fig:pure_med_states}
+\end{figure}
+
+For the medium input noise case, the SMC is able to track the desired path
+(Fig.~\ref{fig:smc_med_states}) just like it did when the noise was lower. It
+is also possible to see that the state estimation based on the system model got
+considerably worse, as a consequence of the difference between the computed and
+the actual control input.
+
+The PP also suffered from the increased noise, in
+Fig.~\ref{fig:pure_med_states} it is now possible to easily see a difference
+between the desired and actual path of the robot.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_med_tracking.eps}}
+	\caption{SMC medium input noise, tracking and localization error.}
+	\label{fig:smc_med_tracking}
+\end{figure}
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/pure_med_tracking.eps}}
+	\caption{Pure Pursuit medium input noise, tracking and localization error.}
+	\label{fig:pure_med_tracking}
+\end{figure}
+
+Fig.~\ref{fig:smc_med_tracking} and~\ref{fig:pure_med_tracking} show that,
+indeed, the SMC still achieved the control requirements, while the PP suffered
+from a major increase in the tracking error in all states, reaching up to $
+\qty{20}{\centi\meter} $ of linear error.
+
+\subsection{High Input Noise}
+
+At last, for $ \sigma_{\mathbf{u}} = 0.5$ it is possible to see the results in 
+Fig.~\ref{fig:smc_high_sliding},~\ref{fig:smc_high_states}
+and~\ref{fig:smc_high_tracking}, and for the Pure Pursuit in
+Fig.~\ref{fig:pure_high_states} and~\ref{fig:pure_high_tracking}.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_high_sliding.eps}}
+	\caption{SMC high input noise, sliding surfaces.}
+	\label{fig:smc_high_sliding}
+\end{figure}
+
+Unfortunately, the reaching time in this case was much higher than the previous
+experiments, however, even with an input noise much higher than the actual
+desired velocity, the system still reached the sliding surface after $
+\qty{60}{\second} $ without becoming unstable
+(Fig.~\ref{fig:smc_high_sliding}).
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_high_states.eps}}
+	\caption{SMC high input noise, robot trajectory.}
+	\label{fig:smc_high_states}
+\end{figure}
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/pure_high_states.eps}}
+	\caption{Pure Pursuit high input noise, robot trajectory.}
+	\label{fig:pure_high_states}
+\end{figure}
+
+With such high noise it is impressive to see that the SMC trajectory has some
+resemblance of the desired path (Fig.~\ref{fig:smc_high_states}). For the PP,
+its trajectory (Fig.~\ref{fig:pure_high_states}) looks similar to the previous
+experiments. Also note that, regardless of the system model state estimation,
+the EKF localization also got pretty close to the ground truth, which shows the
+importance of the sensor fusion.
+
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/smc_high_tracking.eps}}
+	\caption{SMC high input noise, tracking and localization error.}
+	\label{fig:smc_high_tracking}
+\end{figure}
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/pure_high_tracking.eps}}
+	\caption{Pure Pursuit high input noise, tracking and localization error.}
+	\label{fig:pure_high_tracking}
+\end{figure}
+
+Although none of the control strategies were capable of rejecting such input
+noise, the SMC achieved the lowest trajectory tracking and localization error
+overall (Fig~\ref{fig:smc_high_tracking} and~\ref{fig:pure_high_tracking}).
 
 \section{Conclusion}
 
 Based on the results seen on the experiments, it is possible to see that the
 SMC is indeed robust for input channel uncertainties. Even for a noise almost
-as high as the target velocity itself, it is capable of achieving the desired
-control requirements.
+as high as the target velocity itself ($ \sigma_{\mathbf{u}} = 0.2 $), it is
+capable of achieving the desired control requirements.
 
 The localization also proved itself robust enough for the amount of noise that
 was used for the sensors and control input. Even when the input noise is around
-$ 0.3 $ standard deviation, the EKF is capable of localizing the robot within
-less than $ \qty{10}{\centi\meter} $ accuracy for most of the trajectory.
+$ 0.2 $ standard deviation, the EKF is capable of localizing the robot within
+around $ \qty{5}{\centi\meter} $ and $ \qty{5}{\degree} $ of accuracy during
+the whole trajectory.
 
 For future works, it would be interesting to test the robot under input delay
-uncertainty to see if the SMC still meets the requirements, as well as testing
-in a real robot.
+uncertainty to see if the SMC still meets the requirements, if that is the
+case, this controller would indeed show an exceptional robustness. Also,
+testing in a real robot is very important due to the problems that arise in a
+real setup, for example, misplacement of the IMU, wheel slippage, non-Gaussian
+noise and others.
 
 % \section*{Acknowledgment}
 
