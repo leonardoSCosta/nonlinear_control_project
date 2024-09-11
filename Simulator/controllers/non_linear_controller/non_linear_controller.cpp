@@ -447,6 +447,8 @@ private:
         A(1, 3) = sin(_xSensor(2, 0)) * dt;
 
 #ifdef FULL_STATE
+        // Atualização dos estados da IMU:
+        // x_imu, y_imu, theta_imu
         _xSensor = A * _xSensor + B * z(Eigen::seq(3, 4), 0);
         z(Eigen::seq(0, 2), 0) = _xSensor(Eigen::seq(0, 2), 0);
 #else
@@ -607,7 +609,7 @@ private:
     float dt;
     float eta1 = 13.0;
     float eta2 = 3.0;
-    static constexpr float c1 = 0.51;
+    static constexpr float c1 = 0.7;
     static constexpr float phi1 = 0.05;
     static constexpr float phi2 = 0.01;
 

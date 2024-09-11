@@ -8,6 +8,13 @@
 \usepackage{csquotes}
 \usepackage{amsmath,empheq,esvect}
 \usepackage{multimedia}
+\usepackage{siunitx}
+\usepackage{url}
+
+\sisetup{exponent-product={\cdot}, per-mode = symbol}
+
+\DeclareSIUnit\lsb{LSB}
+
 \geometry{papersize={23cm,12cm}}
 \DeclareMathOperator*{\argmin}{argmin} % no space, limits underneath in displays
 
@@ -19,6 +26,14 @@
 %\institute{\url{email@some-cool-place.ext}\\\url{http://www.cool-url.com}}
 
 \addbibresource{References.bib}
+
+\addtobeamertemplate{navigation symbols}{}{%
+    \usebeamerfont{footline}%
+    \usebeamercolor[fg]{footline}%
+    \hspace{1em}%
+    \insertframenumber/\inserttotalframenumber
+}
+\setbeamerfont{footline}{size=\large}
 
 \begin{document}
 
@@ -162,11 +177,11 @@
 	\begin{minipage}[t]{0.6\linewidth}
 		\begin{align}
 			\begin{cases}
-				\dot x      & = v \cos{\theta}                                 \\
-				\dot y      & = v \sin{\theta}                                 \\
-				\dot \theta & = \omega                                         \\
-				v           & = \frac{R}{2}\left( \omega_l + \omega_r \right)  \\
-				\omega      & = \frac{R}{L} \left( \omega_r - \omega_l \right)
+				\dot x_r      & = v \cos{\theta_r}                               \\
+				\dot y_r      & = v \sin{\theta_r}                               \\
+				\dot \theta_r & = \omega                                         \\
+				v             & = \frac{R}{2}\left( \omega_l + \omega_r \right)  \\
+				\omega        & = \frac{R}{L} \left( \omega_r - \omega_l \right)
 			\end{cases}
 		\end{align}
 		\begin{itemize}
@@ -192,13 +207,13 @@
 	\begin{minipage}[t]{0.4\linewidth}
 		\begin{align}
 			\begin{cases}
-				v_k      & = R\displaystyle\frac{\theta_l + \theta_r}{2 \Delta t} \\
-				\omega_k & = R\displaystyle\frac{\theta_r - \theta_l}{L \Delta t}
+				v_{k}      & = \displaystyle\frac{(\theta_{l, k} -\theta_{l, k-1}) + (\theta_{r, k} - \theta_{r, k-1})}{2 \Delta_t} \\
+				\omega_{k} & = \displaystyle\frac{(\theta_{r, k} - \theta_{r, k-1}) - (\theta_{l, k} - \theta_{l, k-1})}{L\Delta_t}
 			\end{cases}
 		\end{align}
 		Encoder properties:
 		\begin{itemize}
-			\item Noise standard deviation: $ 0.005 $
+			\item Noise standard deviation: $ 0.02 $
 		\end{itemize}
 	\end{minipage}
 \end{frame}
@@ -224,20 +239,40 @@
 		\end{itemize}
 		\begin{align}
 			\begin{cases}
-				v_k      & = v_{k-1} + \Delta_t \ddot x_{acc} \\
-				\omega_k & = \omega_z
+				x_{k+1}      & = x_k + \Delta_t v_k \cos{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
+				y_{k+1}      & = y_k + \Delta_t v_k \sin{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
+				\theta_{k+1} & = \theta_k + \Delta_t \omega_k                                                  \\
+				v_k          & = v_{k-1} + \Delta_t \ddot x_{acc}                                              \\
+				\omega_k     & = {\omega_z}
 			\end{cases}
 		\end{align}
-		Accelerometer properties:
-		\begin{itemize}
-			\item Noise standard deviation: 1
-			\item Resolution: $ 5\,mm/s^2 $
-		\end{itemize}
-		Gyroscope properties:
-		\begin{itemize}
-			\item Noise standard deviation: $ 0.001 $
-			\item Resolution: $ 0.001\,rad/s $
-		\end{itemize}
+
+		\begin{minipage}[t]{0.5\linewidth}
+			\begin{itemize}
+				\item Accelerometer
+				      \begin{itemize}
+					      \item Range: $ \pm \qty{2}{\g} \approx \pm
+						            \qty{19.62}{\meter\per\second\squared} $, $ \qty{16}{\bit} $
+					      \item Sensitivity: $ \qty{16348}{\bit\per\g} $
+					      \item Resolution: $ = \displaystyle\frac{4}{2^{16}}\num{9.81} = \qty{598.753e-6}{\bit\meter\per\second\squared} $
+					      \item Noise Standard Deviation: $ = \qty{55.726e-3}{\meter\per\second\squared}$
+				      \end{itemize}
+			\end{itemize}
+		\end{minipage}%
+		\begin{minipage}[t]{0.5\linewidth}
+			\begin{itemize}
+				\item Gyroscope
+				      \begin{itemize}
+					      \item Range: $ \pm \qty{250}{\degree\per\second} $, $ \qty{16}{\bit} $
+					      \item Sensitivity: $ \qty{131}{\bit\second\per\degree} $
+					      \item Resolution: $ =
+						            \displaystyle\frac{500}{2^{16}}\displaystyle\frac{\pi}{180} =
+						            \qty{133.158e-6}{\bit\radian\per\second} $
+					      \item Noise Standard Deviation: $ = \qty{20.409e-3}{\radian\per\second}$
+				      \end{itemize}
+			\end{itemize}
+		\end{minipage}
+
 	\end{minipage}
 	% https://towardsdatascience.com/what-is-imu-9565e55b44c
 \end{frame}
@@ -266,10 +301,10 @@
 				      \item MATALB
 			      \end{itemize}
 			\item Allows configuring contact properties:
-				\begin{itemize}
-					\item Coulomb Friction: $ (0, \infty( $, 0 no friction, $ \infty = -1 $ no slippage
-					\item Defined as 10 for this work
-				\end{itemize}
+			      \begin{itemize}
+				      \item Coulomb Friction: $ (0, \infty( $, 0 no friction, $ \infty = -1 $ no slippage
+				      \item Defined as 10 for this work
+			      \end{itemize}
 		\end{itemize}
 	\end{minipage}%
 	\begin{minipage}[t]{0.7\linewidth}
@@ -287,152 +322,220 @@
 \section{Extended Kalman Filter (EKF)}
 
 \begin{frame}\frametitle{EKF}
-	\begin{minipage}[t]{0.5\linewidth}
-		Predição:
-		\begin{align*}
-			\begin{cases}
-				\hat x_{k+1} & = A_k \hat x_k + B u                                 \\
-				\hat P_{k+1} & = J(A)|_{x=\hat x_k} \hat P J(A)^T|_{x=\hat x_k} + Q
-			\end{cases}
-		\end{align*}
+	Predict:
+	\begin{align*}
+		\begin{cases}
+			\hat x_{k+1} & = A_k \hat x_k + B u                                 \\
+			\hat P_{k+1} & = J(A)|_{x=\hat x_k} \hat P J(A)^T|_{x=\hat x_k} + Q
+		\end{cases}
+	\end{align*}
 
-		Atualização:
-		\begin{align*}
-			               & \begin{cases}
-				                 \hat x_{k} & = \hat x_k  + K_i \left( z - H \hat x_k \right)                                  \\
-				                 \hat P_k   & = (I - K_i H) * \hat P                                                           \\
-				                 K_i        & = \hat P H^T \left( H \hat P H^T + R_i \right),\, i = \{\text{enc}, \text{imu}\}
-			                 \end{cases} \\
-			H              & = \begin{bmatrix}
-				                   0.0 & 0.0 & 0.0 & 1.0 & 0.0 \\
-				                   0.0 & 0.0 & 0.0 & 0.0 & 1.0
-			                   \end{bmatrix}                                                                 \\
-			Q              & = \begin{bmatrix}
-				                   10^{-4} & 0       & 0       & 0       & 0       \\
-				                   0       & 10^{-4} & 0       & 0       & 0       \\
-				                   0       & 0       & 10^{-4} & 0       & 0       \\
-				                   0       & 0       & 0       & 10^{-5} & 0       \\
-				                   0       & 0       & 0       & 0       & 10^{-4}
-			                   \end{bmatrix}                                             \\
-			R_{\text{enc}} & =
-			\begin{bmatrix}
-				10^{-4} & 0       \\
-				0       & 10^{-2}
-			\end{bmatrix}
-			R_{\text{imu}} =
-			\begin{bmatrix}
-				10^{-4} & 0       \\
-				0       & 10^{-4}
-			\end{bmatrix}
-		\end{align*}
-	\end{minipage}%
-	\begin{minipage}[t]{0.5\linewidth}
-		\begin{align*}
-			A_k = \begin{bmatrix}
-				      1.0 & 0.0 & 0.0 & \cos(\theta_k)\Delta t & 0.0      \\
-				      0.0 & 1.0 & 0.0 & \sin(\theta_k)\Delta t & 0.0      \\
-				      0.0 & 0.0 & 1.0 & 0.0                    & \Delta t \\
-				      0.0 & 0.0 & 0.0 & 0.0                    & 0.0      \\
-				      0.0 & 0.0 & 0.0 & 0.0                    & 0.0
-			      \end{bmatrix}
-		\end{align*}
+	Update:
+	\begin{align*}
+		  & \begin{cases}
+			    \hat x_{k} & = \hat x_k  + K_i \left( z - H \hat x_k \right)                                  \\
+			    \hat P_k   & = (I - K_i H) * \hat P                                                           \\
+			    K_i        & = \hat P H^T \left( H \hat P H^T + R_i \right),\, i = \{\text{enc}, \text{imu}\}
+		    \end{cases} \\
+		H & = \begin{bmatrix}
+			      1 & 0 & 0 & 0 & 0 \\
+			      0 & 1 & 0 & 0 & 0 \\
+			      0 & 0 & 1 & 0 & 0 \\
+			      0 & 0 & 0 & 1 & 0 \\
+			      0 & 0 & 0 & 0 & 1 \\
+			      0 & 0 & 0 & 1 & 0 \\
+			      0 & 0 & 0 & 0 & 1
+		      \end{bmatrix}
+		Q               = \begin{bmatrix}
+			                  \num{1e-6} & 0          & 0          & 0          & 0          \\
+			                  0          & \num{1e-6} & 0          & 0          & 0          \\
+			                  0          & 0          & \num{1e-4} & 0          & 0          \\
+			                  0          & 0          & 0          & \num{1e-4} & 0          \\
+			                  0          & 0          & 0          & 0          & \num{1e-5}
+		                  \end{bmatrix}                  \\
+		R & = \text{diag}(\numlist{{1e-3}; {1e-3}; {1e-2}; {3.105e-5}; {4.165e-4}; {4e-5}; {4e-5}})
+	\end{align*}
+\end{frame}
 
-		\begin{align*}
-			J(A)_k = \begin{bmatrix}
-				         0.0 & 0.0 & 0.0 & -\sin(\theta_k)\dot \theta_k\Delta t & 0.0      \\
-				         0.0 & 0.0 & 0.0 & \cos(\theta_k)\dot \theta_k\Delta t  & 0.0      \\
-				         0.0 & 0.0 & 0.0 & 0.0                                  & \Delta t \\
-				         0.0 & 0.0 & 0.0 & 0.0                                  & 0.0      \\
-				         0.0 & 0.0 & 0.0 & 0.0                                  & 0.0
-			         \end{bmatrix}
-		\end{align*}
-		\begin{align*}
-			B = \begin{bmatrix}
-				    0.0 & 0.0 \\
-				    0.0 & 0.0 \\
-				    0.0 & 0.0 \\
-				    1.0 & 0.0 \\
-				    0.0 & 1.0
-			    \end{bmatrix}
-			x = \begin{bmatrix}
-				    x_r \\ y_r \\ \theta_r \\ v \\ \omega
-			    \end{bmatrix}
-			u = \begin{bmatrix}
-				    u_v \\ u_\omega
-			    \end{bmatrix}
-		\end{align*}
-	\end{minipage}
+\begin{frame}\frametitle{EKF}
+	\begin{align*}
+		A_k = \begin{bmatrix}
+			      1 & 0 & 0 & \cos(\theta_{r, k})\Delta_t & 0        \\
+			      0 & 1 & 0 & \sin(\theta_{r, k})\Delta_t & 0        \\
+			      0 & 0 & 1 & 0                           & \Delta_t \\
+			      0 & 0 & 0 & 0                           & 0        \\
+			      0 & 0 & 0 & 0                           & 0
+		      \end{bmatrix}
+	\end{align*}
+
+	\begin{align*}
+		J(A)_k = \begin{bmatrix}
+			         0 & 0 & 0 & -\sin(\theta_{r, k})\omega_k\Delta_t & 0 \\
+			         0 & 0 & 0 & \cos(\theta_{r, k})\omega_k\Delta_t  & 0 \\
+			         0 & 0 & 0 & 0                                    & 0 \\
+			         0 & 0 & 0 & 0                                    & 0 \\
+			         0 & 0 & 0 & 0                                    & 0
+		         \end{bmatrix}
+	\end{align*}
+	\begin{align*}
+		B = \begin{bmatrix}
+			    0.0 & 0.0 \\
+			    0.0 & 0.0 \\
+			    0.0 & 0.0 \\
+			    1.0 & 0.0 \\
+			    0.0 & 1.0
+		    \end{bmatrix},
+		\mathbf{x_k}   = \begin{bmatrix}
+			                 x_{r, k} \\ y_{r, k} \\ \theta_{r, k} \\ v_{k} \\ \omega_k
+		                 \end{bmatrix},
+		\mathbf{u_k}  = \begin{bmatrix}
+			                u_{v, k} \\ u_{\omega, k}
+		                \end{bmatrix},
+		\mathbf{z_k} = \begin{bmatrix}
+			               x_{r,\text{imu}}       \\
+			               y_{r,\text{imu}}       \\
+			               \theta_{r, \text{imu}} \\
+			               v_{\text{imu}}         \\
+			               \omega_{\text{imu}}    \\
+			               v_{\text{enc}}         \\
+			               \omega_{\text{enc}}
+		               \end{bmatrix}
+	\end{align*}
+\end{frame}
+
+\begin{frame}\frametitle{EKF - Results - Pose}
+	\begin{center}
+		\movie[width=9cm,height=9cm,autostart,loop]{}{./figures/open_loop.mkv}
+	\end{center}
 \end{frame}
 
 \begin{frame}\frametitle{EKF - Results - Pose}
 	\begin{figure}
 		\centering
-		\includegraphics[width=\textwidth]{./figures/ekf_pose.eps}
-		\caption{EKF Robot pose filtering.}
+		\includegraphics[width=0.53\textwidth]{./figures/open_loop_states.eps}
+		\caption{State estimation in open loop for $ [v, \omega] = [0.25,\,0.2] $.}
 		\label{fig:ekf_pose}
 	\end{figure}
 \end{frame}
 
-\begin{frame}\frametitle{EKF - Results - Pose}
-	\begin{figure}
-		\centering
-		\includegraphics[width=\textwidth]{./figures/ekf_pose_zoom.eps}
-		\caption{EKF Robot pose filtering.}
-		\label{fig:ekf_pose_zoom}
+\begin{frame}\frametitle{EKF - Results - Pose Error}
+	\begin{figure}[!htbp]
+		\centerline{\includegraphics[width=0.63\linewidth]{./figures/open_loop_tracking.eps}}
+		\caption{State estimation error.}
+		\label{fig:open_loop_tracking}
 	\end{figure}
 \end{frame}
 
-\begin{frame}\frametitle{EKF - Results - Velocity}
-	\begin{figure}
-		\centering
-		\includegraphics[width=\textwidth]{./figures/ekf_control.eps}
-		\caption{EKF Robot velocity filtering.}
-		\label{fig:ekf_velocity}
-	\end{figure}
-\end{frame}
-
-\begin{frame}\frametitle{EKF - Results - Velocity}
-	\begin{figure}
-		\centering
-		\includegraphics[width=\textwidth]{./figures/ekf_control_zoom.eps}
-		\caption{EKF Robot velocity filtering.}
-		\label{fig:ekf_velocity_zoom}
+\begin{frame}\frametitle{EKF - Results - Sensor Data}
+	\begin{figure}[!htbp]
+		\centerline{\includegraphics[width=0.45\linewidth]{./figures/open_loop_measure.eps}}
+		\caption{Sensor measurements.}
+		\label{fig:open_loop_measure}
 	\end{figure}
 \end{frame}
 
 \section{Sliding Mode Controller (SMC)}
 
 \begin{frame}\frametitle{SMC - Modelling}
-	\begin{minipage}[t]{0.7\linewidth}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{align*}
+			\begin{bmatrix}
+				\dot x_{m} \\
+				\dot y_{m} \\
+				\dot \theta_{m}
+			\end{bmatrix} & = \begin{bmatrix}
+				                  \cos\theta_m & 0 \\
+				                  \sin\theta_m & 0 \\
+				                  0            & 1
+			                  \end{bmatrix}
+			\begin{bmatrix}
+				v_m(t)      \\
+				\omega_m(t) \\
+			\end{bmatrix}
+		\end{align*}
 		\begin{figure}
 			\centering
-			\includegraphics[width=0.8\textwidth]{./figures/robot.eps}
-			\caption{Adapted from \cite{doria2019sliding}.}
+			\includegraphics[width=0.6\textwidth]{./figures/robot.eps}
+			\caption{Adapted from \cite{mu2017nonlinear}.}
 			\label{fig:smc_robot}
 		\end{figure}
 	\end{minipage}%
-	\begin{minipage}[t]{0.3\linewidth}
-		The control problem is: place the point $ P_s $ on path $ \rho(q) $
-		with a given longitudinal speed $ v_x $. According to
-		\cite{doria2019sliding} this can be modelled by the following
-		differential equations:
-
-		\begin{align*}
-			         & \begin{cases}
-				           \dot d        & = l u - v_x \sin(\theta_e) \\
-				           \dot \theta_e & = -u - c(q) v_x
-			           \end{cases}                        \\
-			c(q)     & = \frac{\delta \theta_q}{\delta q}, \text{ is the path curvature} \\
-			\theta_e & = \theta - \theta_q
-		\end{align*}
-
-		Curvature is considered a disturbance, hence the SMC application
+	\begin{minipage}[t]{0.4\linewidth}
+		\begin{itemize}
+			\item Model based reference trajectory
+			\item Objective is to design a controller such that:
+			      \begin{equation*}
+				      \lim_{t\rightarrow\infty} \| \mathbf{x_m} - \mathbf{x_r} \| = 0
+			      \end{equation*}
+			\item Definition of the state error
+			      \begin{equation*}
+				      \mathbf{x_e} = \tilde T(\mathbf{x})(\mathbf{x_m} - \mathbf{x_r})
+			      \end{equation*}
+			      \noindent where
+			      \begin{equation*}
+				      \tilde T(\mathbf{x}) = \begin{bmatrix}
+					      \cos\theta  & \sin\theta & 0 \\
+					      -\sin\theta & \cos\theta & 0 \\
+					      0           & 0          & 1
+				      \end{bmatrix}
+			      \end{equation*}
+			\item Error model
+			      \begin{equation*}
+				      \begin{bmatrix}
+					      \dot x_e \\
+					      \dot y_e \\
+					      \dot \theta_{e}
+				      \end{bmatrix} = \begin{bmatrix}
+					      v_m\cos\theta_e \\
+					      v_m\sin\theta_e \\
+					      \omega_m
+				      \end{bmatrix} +
+				      \begin{bmatrix}
+					      -1 & y_e  \\
+					      0  & -x_e \\
+					      0  & -1
+				      \end{bmatrix}
+				      \begin{bmatrix}
+					      v      \\
+					      \omega \\
+				      \end{bmatrix}
+				      \label{eq:error_model}
+			      \end{equation*}
+			      Path tracking now becomes stabilization problem
+		\end{itemize}
 	\end{minipage}
 \end{frame}
 
 \begin{frame}\frametitle{SMC - Control Design}
 	\begin{itemize}
-		\item Sliding Surface: $ \sigma = d + \beta \tilde \theta_e $.
+		\item Sliding Surface for $ v_m > 0 $:
+		      \begin{equation*}
+			      \sigma = \begin{bmatrix}
+				      \sigma_1 \\
+				      \sigma_2
+			      \end{bmatrix} = \begin{bmatrix}
+				      c_1\theta_e + \arctan(y_e) \\
+				      x_e
+			      \end{bmatrix}
+			      \label{eq:sliding_fun}
+		      \end{equation*}
+		\item Asymptotic stability of the error model:
+		      \begin{equation*}
+			      \begin{cases}
+				      x_e      & = 0                                      \\
+				      \theta_e & = -\displaystyle\frac{\arctan(y_e)}{c_1}
+			      \end{cases}
+		      \end{equation*}
+		      \noindent the remaining dynamics are:
+		      \begin{equation*}
+			      \dot y_e = v_m\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}.
+		      \end{equation*}
+		      \noindent it can be shown that $ \dot y_e $ is stable via the Lyapunov function:
+		      \begin{align*}
+			      V      & = \frac{1}{2}y_e^2                                                                                                     \\
+			      \dot V & = y_e\dot y_e = v_m\underbrace{\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}}_{\sin(-a) = -\sin(a)}y_e.
+		      \end{align*}
+
 		\item Equivalent Control: $ u_{eq} = \displaystyle\frac{v_x}{l - \beta}
 			      (\sin(\theta_e) + \beta c(q)) $, $ \beta $ is a gain to be defined.
 		      When the robot moves forward $ \beta $ can be set to zero.
@@ -442,40 +545,240 @@
 	\end{itemize}
 \end{frame}
 
-\section{Path Planning}
-\begin{frame}\frametitle{Path Planning - Spline}
+\begin{frame}\frametitle{SMC - Control Design}
 	\begin{itemize}
-		\item A spline will be used for interpolating the path for the robot
-		\item Allows for smooth motion of the robot without sharp turns
-	\end{itemize}
+		\item Control design:
+		      \begin{equation*}
+			      u = -E^{-1}\left( J_n \begin{bmatrix}
+					      v_m\cos\theta_e \\
+					      v_m\sin\theta_e \\
+					      \omega_m
+				      \end{bmatrix} +
+			      \begin{bmatrix}
+					      \eta_1 \text{sat}(\sigma_1, \phi_1) \\
+					      \eta_2 \text{sat}(\sigma_2, \phi_2)
+				      \end{bmatrix}\right)
+			      \label{eq:controller}
+		      \end{equation*}
 
-	\begin{minipage}[t]{0.32\linewidth}
-		\begin{figure}
-			\centering
-			\includegraphics[width=\textwidth]{./figures/spline_path.eps}
-			\caption{Spline Path.}
-			\label{fig:spline_path}
+		      \noindent where, $ \sigma_{1,2} $ are defined in \eqref{eq:sliding_fun}, $
+			      \eta_{1,2} $ are positive reaching gains, $ \phi_{1,2} $ are the boundary layer
+		      parameters to eliminate the chattering effect, $ J_n $ is the Jacobian Matrix
+		      of the sliding functions
+
+		      \begin{equation*}
+			      J_n = \begin{bmatrix}
+				      0 & \frac{1}{1+y_e^2} & c_1 \\
+				      1 & 0                 & 0
+			      \end{bmatrix}
+		      \end{equation*}
+
+		      \noindent and the matrix E is
+
+		      \begin{equation*}
+			      E = \begin{bmatrix}
+				      0  & -(c_1 + \frac{x_e}{1+y_e^2}) \\
+				      -1 & y_e
+			      \end{bmatrix}.
+		      \end{equation*}
+		\item The SMC was adjusted experimentally to the following parameters:
+		      \begin{itemize}
+			      \item $ \eta_{1,2} = \numlist{13; 3}$
+			      \item $ \phi_{1,2} = \numlist{0.05; 0.01}$
+			      \item $ c_1 = 0.51 $
+		      \end{itemize}
+	\end{itemize}
+\end{frame}
+
+\begin{frame}\frametitle{SMC - Control Requirements and Block Diagram}
+	\begin{minipage}[t]{0.3\linewidth}
+		\begin{itemize}
+			\item Path Tracking:
+			      \begin{itemize}
+				      \item Linear Accuracy: $ \qty{10}{\centi\meter} $
+				      \item Angular Accuracy:$ \qty{10}{\degree} $
+				      \item Robustness to input channel noise
+			      \end{itemize}
+			\item Localization:
+			      \begin{itemize}
+				      \item Linear Accuracy: $ \qty{10}{\centi\meter} $
+				      \item Angular Accuracy:$ \qty{10}{\degree} $
+			      \end{itemize}
+		\end{itemize}
+	\end{minipage}%
+	\begin{minipage}[t]{0.7\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=\linewidth]{./figures/block_diag.eps}}
+			\caption{Block Diagram.}
+			\label{fig:block}
 		\end{figure}
 	\end{minipage}
-	\begin{minipage}[t]{0.32\linewidth}
-		\begin{figure}
-			\centering
-			\includegraphics[width=\textwidth]{./figures/spline_curvature.eps}
-			\caption{Spline Curvature.}
-			\label{fig:spline_curvature}
+\end{frame}
+
+\section{Methodology}
+\begin{frame}\frametitle{Methodology}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{itemize}
+			\item SMC will be compared against the Pure Pursuit algorithm
+			\item Three levels of input noise: $ \sigma_{\mathbf{u}} = \{
+				      \numlist{0.02; 0.2; 0.5} \} $
+			\item Following a spline path:
+			      \begin{figure}[!htbp]
+				      \centerline{\includegraphics[width=0.8\linewidth]{./figures/spline.eps}}
+				      \caption{Robot Spline Path.}
+				      \label{fig:spline_path}
+			      \end{figure}
+		\end{itemize}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=\linewidth]{./figures/noise_levels.eps}}
+			\caption{Example of control input noise levels.}
+			\label{fig:noise_level}
 		\end{figure}
 	\end{minipage}
-	\begin{minipage}[t]{0.32\linewidth}
-		\begin{figure}
-			\centering
-			\includegraphics[width=\textwidth]{./figures/spline_yaw.eps}
-			\caption{Spline $ \theta_q$.}
-			\label{fig:spline_theta}
+\end{frame}
+
+\section{Results}
+
+\begin{frame}\frametitle{Results - Low Noise $ \sigma_{\mathbf{u}} = 0.02 $}
+	\begin{figure}[!htbp]
+		\centerline{\includegraphics[width=0.53\linewidth]{./figures/smc_low_sliding.eps}}
+		\caption{SMC, sliding surfaces.}
+		\label{fig:smc_low_sliding}
+	\end{figure}
+\end{frame}
+
+\begin{frame}\frametitle{Results - Low Noise $ \sigma_{\mathbf{u}} = 0.02 $ - SMC vs. Pure Pursuit}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{center}
+			\movie[width=9cm,height=9cm,autostart,loop]{}{./figures/smc_low.mkv}
+		\end{center}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{center}
+			\movie[width=9cm,height=9cm,autostart,loop]{}{./figures/pure_low.mkv}
+		\end{center}
+	\end{minipage}
+\end{frame}
+
+\begin{frame}\frametitle{Results - Low Noise $ \sigma_{\mathbf{u}} = 0.02 $ | Tracking and Localization Error}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=\linewidth]{./figures/smc_low_tracking.eps}}
+			\caption{SMC, tracking and localization error.}
+			\label{fig:smc_low_tracking}
+		\end{figure}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=1.18\linewidth]{./figures/pure_low_tracking.eps}}
+			\caption{Pure Pursuit, tracking and localization error.}
+			\label{fig:pure_low_tracking}
 		\end{figure}
 	\end{minipage}
 \end{frame}
 
 
+\begin{frame}\frametitle{Results - Medium Noise $ \sigma_{\mathbf{u}} = 0.2 $}
+	\begin{figure}[!htbp]
+		\centerline{\includegraphics[width=0.53\linewidth]{./figures/smc_med_sliding.eps}}
+		\caption{SMC, sliding surfaces.}
+		\label{fig:smc_med_sliding}
+	\end{figure}
+\end{frame}
+
+\begin{frame}\frametitle{Results - Medium Noise $ \sigma_{\mathbf{u}} = 0.2 $ - SMC vs. Pure Pursuit}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{center}
+			\movie[width=9cm,height=9cm,autostart,loop]{}{./figures/smc_med.mkv}
+		\end{center}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{center}
+			\movie[width=9cm,height=9cm,autostart,loop]{}{./figures/pure_med.mkv}
+		\end{center}
+	\end{minipage}
+\end{frame}
+
+\begin{frame}\frametitle{Results - Medium Noise $ \sigma_{\mathbf{u}} = 0.2 $ | Tracking and Localization Error}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=1.1\linewidth]{./figures/smc_med_tracking.eps}}
+			\caption{SMC, tracking and localization error.}
+			\label{fig:smc_med_tracking}
+		\end{figure}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=1.05\linewidth]{./figures/pure_med_tracking.eps}}
+			\caption{Pure Pursuit, tracking and localization error.}
+			\label{fig:pure_med_tracking}
+		\end{figure}
+	\end{minipage}
+\end{frame}
+
+\begin{frame}\frametitle{Results - High Noise $ \sigma_{\mathbf{u}} = 0.5 $}
+	\begin{figure}[!htbp]
+		\centerline{\includegraphics[width=0.53\linewidth]{./figures/smc_high_sliding.eps}}
+		\caption{SMC, sliding surfaces.}
+		\label{fig:smc_high_sliding}
+	\end{figure}
+\end{frame}
+
+\begin{frame}\frametitle{Results - High Noise $ \sigma_{\mathbf{u}} = 0.5 $ - SMC vs. Pure Pursuit}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{center}
+			\movie[width=9cm,height=9cm,autostart,loop]{}{./figures/smc_high.mkv}
+		\end{center}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{center}
+			\movie[width=9cm,height=9cm,autostart,loop]{}{./figures/pure_high.mkv}
+		\end{center}
+	\end{minipage}
+\end{frame}
+
+\begin{frame}\frametitle{Results - High Noise $ \sigma_{\mathbf{u}} = 0.5 $ | Tracking and Localization Error}
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=\linewidth]{./figures/smc_high_tracking.eps}}
+			\caption{SMC, tracking and localization error.}
+			\label{fig:smc_high_tracking}
+		\end{figure}
+	\end{minipage}%
+	\begin{minipage}[t]{0.5\linewidth}
+		\begin{figure}[!htbp]
+			\centerline{\includegraphics[width=1.05\linewidth]{./figures/pure_high_tracking.eps}}
+			\caption{Pure Pursuit, tracking and localization error.}
+			\label{fig:pure_high_tracking}
+		\end{figure}
+	\end{minipage}
+\end{frame}
+
+\section{Conclusion}
+
+\begin{frame}\frametitle{Conclusion}
+	\begin{block}{Conclusion}
+		\begin{itemize}
+			\item SMC is robust for input channel uncertainties/noise
+			\item Even for a high level of noise $ \sigma_{\mathbf{u}} = 0.2
+				      \approx \qty{-2}{\deci\bel} $ SNR, the control requirements are met
+			\item EKF localization also was robust, with an accurate estimate for $
+				      \sigma_{\mathbf{u}} = 0.2$ (around $ \qty{5}{\centi\meter} $ and $
+				      \qty{5}{\degree} $)
+		\end{itemize}
+	\end{block}
+
+	\begin{block}{Future Works and Improvements}
+		\begin{itemize}
+			\item Test the SMC with input delay
+			\item Application in a real robot to see how it deals with:
+			      misplacement of the IMU, wheel slippage, non-Gaussian noise and
+			      other problems
+		\end{itemize}
+	\end{block}
+\end{frame}
 
 % \begin{minipage}[t]{0.5\linewidth}
 % \end{minipage}

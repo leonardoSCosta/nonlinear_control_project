@@ -1,8 +1,9 @@
 %% Plot Data
 close all; clear;
-% basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Simulator/controllers/non_linear_controller/data/SMC_LOW_NOISE";
+basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Simulator/controllers/non_linear_controller/data";
 % basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Data/PURE_PURSUIT_HIGH_NOISE";
-basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Data/SMC_HIGH_NOISE";
+% basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Data/SMC_HIGH_NOISE";
+% basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/Data/OPEN_LOOP";
 
 [imu.t, imu.v, imu.w] = read_sensor(basePath + "/sensor_imu.csv");
 [enc.t, enc.v, enc.w] = read_sensor(basePath + "/sensor_encoders.csv");
@@ -23,27 +24,27 @@ basePath = "/home/leonardo/Documentos/FEI/Doutorado/ControleNaoLinear/Trabalho/D
 % grid on;
 % plot(ekf.x, ekf.y, '--b', 'LineWidth', 2.0);
 
-% figure;
+figure;
 % input('Press Enter to begin');
 step = 150;
-% for i = 2:step:length(traj.px)
-%      plot(traj.x, traj.y, '-r', 'LineWidth', 3.0);
-%      hold on; grid on;
-%      plot(ekf.x, ekf.y, '--b', 'LineWidth', 2.0);
-%      fill(traj.px(i, :), traj.py(i, :), 'r');
-%      fill(u.px(i, :), u.py(i, :), 'b', 'FaceAlpha', 0.5);
-%      % axis([-0.5 4.5 -1.5 1.5]);
-%      axis equal;
-%      % F(i-1) = getframe;
-%      pause(0.1);
-%      clf;
-% end
+for i = 2:step:length(traj.px)
+     plot(traj.x, traj.y, '-r', 'LineWidth', 3.0);
+     hold on; grid on;
+     plot(ekf.x, ekf.y, '--b', 'LineWidth', 2.0);
+     fill(traj.px(i, :), traj.py(i, :), 'r');
+     fill(u.px(i, :), u.py(i, :), 'b', 'FaceAlpha', 0.5);
+     % axis([-0.5 4.5 -1.5 1.5]);
+     axis equal;
+     % F(i-1) = getframe;
+     pause(0.1);
+     clf;
+end
 % figure;
 % movie(F, 5);
 % return;
 
 % close all;
-
+% return
 figure;
 clf;
 plot(traj.x, traj.y, '-r', 'LineWidth', 3.0);

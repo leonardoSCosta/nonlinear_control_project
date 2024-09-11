@@ -11,6 +11,10 @@
 \usepackage{xcolor}
 \usepackage{siunitx}
 \usepackage{url}
+\usepackage{hyperref}
+
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
 
 \sisetup{exponent-product={\cdot}, per-mode = symbol}
 
@@ -20,7 +24,7 @@
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \begin{document}
 
-\title{Sliding Mode Control and Extended Kalman Filtering applied to trajectory tracking of a differential robot\\
+\title{Sliding Mode Control and Extended Kalman Filtering applied to trajectory tracking of a differential robot under control input uncertainty\\
 	% \thanks{Identify applicable funding agency here. If none, delete this.}
 }
 
@@ -35,17 +39,17 @@
 
 \begin{abstract}
 
-In this paper, a control strategy based on a Sliding Mode Control (SMC) and an
-Extended Kalman Filter (EKF) is proposed to solve the path tracking problem for
-a differential drive robot with control input uncertainty. First, the EKF is
-modelled considering the system's model, an encoder sensor and an Inertial
-Measurement Unit (IMU). Then, an SMC is designed in order to track a path
-modelled as a reference state. The SMC is compared against the Pure Pursuit
-algorithm and its robustness is evaluated with different levels of control
-input noise. The results have shown that the SMC is capable of guaranteeing
-path tracking precision with noise levels close to the actual magnitude of the
-desired velocity, and the EKF is also capable of localizing the robot under
-such circumstances.
+	In this paper, a control strategy based on a Sliding Mode Control (SMC) and an
+	Extended Kalman Filter (EKF) is proposed to solve the path tracking problem for
+	a differential drive robot with control input uncertainty. First, the EKF is
+	modelled considering the system's model, an encoder sensor and an Inertial
+	Measurement Unit (IMU). Then, an SMC is designed in order to track a path
+	modelled as a reference state. The SMC is compared against the Pure Pursuit
+	algorithm and its robustness is evaluated with different levels of control
+	input noise. The results have shown that the SMC is capable of guaranteeing
+	path tracking precision with noise levels close to the actual magnitude of the
+	desired velocity, and the EKF is also capable of localizing the robot under
+	such circumstances.
 
 \end{abstract}
 
@@ -116,22 +120,18 @@ represented by:
 
 \begin{align}
 	\begin{cases}
-		\dot x_r      & = v \cos{\theta_r}                               \\
-		\dot y_r      & = v \sin{\theta_r}                               \\
-		\dot \theta_r & = \omega                                         \\
-		v             & = \frac{R}{2}\left( \omega_l + \omega_r \right)  \\
-		\omega        & = \frac{R}{L} \left( \omega_r - \omega_l \right)
+		\dot x_r      & = v_r \cos{\theta_r}                               \\
+		\dot y_r      & = v_r \sin{\theta_r}                               \\
+		\dot \theta_r & = \omega_r                                         \\
+		v_r           & = \frac{R}{2}\left( \omega_L + \omega_R \right)  \\
+		\omega_r      & = \frac{R}{L} \left( \omega_R - \omega_L \right)
 	\end{cases}
 \end{align}
 
-\noindent where, $ v $ and $ \omega $ are the linear and angular velocities of
-the robot, respectively, $ R $ is the radius of the wheel, $ L $ is the
-distance between wheels and $ \omega_{l, r} $ is the angular velocity for each
-wheel (left and right).
-
-In this paper, it is assumed that the wheels are controlled by a driver whose
-input is already the angular velocity of the wheel, and such driver is capable
-of accurately reaching the desired velocity.
+\noindent where, $ v_r $ and $ \omega_r $ are the linear and angular velocities
+of the robot, respectively, $ R $ is the radius of the wheel, $ L $ is the
+distance between wheels and $ \omega_{L, R} $ is the angular velocity for each
+wheel (Left and Right).
 
 \subsection{Sensor Models}
 
@@ -157,15 +157,13 @@ be used:
 		% x_{k+1}       & = x_k + d \cos{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
 		% y_{k+1}       & = y_k + d \sin{\left( \theta_k + \frac{\Delta\theta}{2} \right)} \\
 		% \theta_{k+1}  & = \theta_k + \Delta\theta                                        \\
-		v_{k}      & = \displaystyle\frac{(\theta_{l, k} -\theta_{l, k-1}) + (\theta_{r, k} - \theta_{r, k-1})}{2 \Delta_t} \\
-		\omega_{k} & = \displaystyle\frac{(\theta_{r, k} - \theta_{r, k-1}) - (\theta_{l, k} - \theta_{l, k-1})}{L\Delta_t}
+		v_{\text{enc}}      & = \displaystyle\frac{(\theta_{L, k} - \theta_{L, k-1}) + (\theta_{R, k} - \theta_{R, k-1})}{2 \Delta_t} \\
+		\omega_{\text{enc}} & = \displaystyle\frac{(\theta_{R, k} - \theta_{R, k-1}) - (\theta_{L, k} - \theta_{L, k-1})}{L\Delta_t}
 	\end{cases}\label{eq:encoder_model}
 \end{align}
 
-\noindent where, $ \theta_{r, l} = \Theta_{r, l} + W(0, \sigma) $ are the
-estimated angular positions of the wheels, $ W(0, \sigma) $ is a Gaussian noise
-with 0 mean and standard deviation $ \sigma $ and $ \Theta_{r, l} $ is the true
-position of the wheels.
+\noindent where, $ \theta_{i, k} $ is the measured angular position of the
+wheel $ i \in \{ \text{\textbf{R}ight}, \text{\textbf{L}eft} \} $ at instant $ k $.
 
 % IMU
 Due to wheel slippage, uncertainties about the wheel diameter and distance
@@ -175,23 +173,24 @@ therefore, it needs to be corrected by some other sensor.
 The most commonly used is the IMU (accelerometer and gyroscope). The
 accelerometer measures the linear acceleration of the robot in each axis
 ($\ddot x_{acc}, \ddot y_{acc}, \ddot z_{acc}$). The gyroscope measures the
-angular velocity around each axis ($\dot{row}, \dot{pitch}, \dot{yaw}$). Since
+angular velocity around each axis ($\omega_x, \omega_y, \omega_z$). Since
 our robot only moves in a plane and has a nonholonomic constraint, which limits
 its motion to the $ x $ axis, we only have interest in the following
-measurements: ($ \ddot x_{acc},\; \dot{yaw}$).
+measurements: ($ \ddot x_{acc},\; \omega_z$).
 
 Similar to the encoder model~\cite{giorgi2024}, the IMU model can be
 represented by:
 
 \begin{align}
 	\begin{cases}
-		x_{k+1}      & = x_k + \Delta_t v_k \cos{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
-		y_{k+1}      & = y_k + \Delta_t v_k \sin{\left( \theta_k + \frac{\Delta_t\omega_k}{2} \right)} \\
-		\theta_{k+1} & = \theta_k + \Delta_t \omega_k                                                  \\
-		v_k          & = v_{k-1} + \Delta_t \ddot x_{acc}                                              \\
-		\omega_k     & = \dot{yaw}                                                                     \\
+		x_{\text{imu}}      & = x_{\text{imu}} + \Delta_t \cos{\left( \theta_{\text{imu}} \right)} \\
+		y_{\text{imu}}      & = y_{\text{imu}} + \Delta_t \sin{\left( \theta_{\text{imu}} \right)} \\
+		\theta_{\text{imu}} & = \theta_{\text{imu}} + \Delta_t \omega_{\text{imu}}                 \\
+		v_{\text{imu}}      & = v_{\text{imu}} + \Delta_t \ddot x_{acc}                            \\
+		\omega_{\text{imu}} & = \omega_{z}
 	\end{cases}\label{eq:imu_model}
 \end{align}
+
 
 \section{Extended Kalman Filter}
 
@@ -204,19 +203,19 @@ steps: prediction and update
 \begin{align}
 	\text{Prediction } &
 	\begin{cases}
-		\mathbf{\bar x_{k}} & = A \mathbf{x_{k-1}} + B \mathbf{u_{k}} \\
-		\bar \Sigma_{k}     & = A \Sigma_{k-1} A^T + Q
+		\mathbf{\hat x_{k}} & = A \mathbf{x_{k-1}} + B \mathbf{u_{k}} \\
+		\hat \Sigma_{k}     & = A \Sigma_{k-1} A^T + Q
 	\end{cases} \\
 	\text{Update }     &
 	\begin{cases}
-		K              & = \bar\Sigma_{k} H^T(H\bar\Sigma_{k}H^T + R)^{-1}                               \\
-		\mathbf{x_{k}} & = \mathbf{\bar x_{k}} + K \left( \mathbf{z_{k}} - H \mathbf{\bar x_{k}} \right) \\
-		\Sigma_{k}     & = (I - KH)\bar\Sigma_{k}
+		K              & = \hat\Sigma_{k} H^T(H\hat\Sigma_{k}H^T + R)^{-1}                               \\
+		\mathbf{x_{k}} & = \mathbf{\hat x_{k}} + K \left( \mathbf{z_{k}} - H \mathbf{\hat x_{k}} \right) \\
+		\Sigma_{k}     & = (I - KH)\hat\Sigma_{k}
 	\end{cases}
 \end{align}
 
-\noindent where, $ A $ and $ B $ are the system's model, $ \mathbf{\bar x_{k}}
-$ and $ \bar\Sigma_{k} $ are the predicted state and covariance, respectively,
+\noindent where, $ A $ and $ B $ are the system's model, $ \mathbf{\hat x_{k}}
+$ and $ \hat\Sigma_{k} $ are the predicted state and covariance, respectively,
 at instant $ k $, $ Q $ is the model covariance, $ K $ is the Kalman Gain, $ H
 $ is the matrix that relates the system's states to system's measurements, $
 	\mathbf{z_k} $ are the system's measurements and $ I $ is the identity
@@ -232,31 +231,32 @@ matrixes $ A $ and $ B $. This only changes the prediction step to
 \begin{equation}
 	\text{Prediction }
 	\begin{cases}
-		\mathbf{\bar x_{k}} & = g\left(\mathbf{x_{k-1}}, \mathbf{u_{k}}\right) \\
-		\bar \Sigma_{k}     & = G_{k} \Sigma_{k-1} G_{k}^T + Q
+		\mathbf{\hat x}_k & = g\left(\mathbf{x}_{k-1}, \mathbf{u}_{k}\right) \\
+		\hat \Sigma_{k}   & = G_{k} \Sigma_{k-1} G_{k}^T + Q
 	\end{cases}
 \end{equation}
 
 \noindent where, $ G_{k} $ is the Jacobian of the system's model.
 
-Therefore, the full EKF model is described as follows
+For the sake of simplicity, the time index $ k $ will be omitted inside the
+matrixes of the EKF. Therefore, the full EKF model is described as follows
 
 \begin{equation}
 	A_{k}         = \begin{bmatrix}
-		1 & 0 & 0 & \cos(\theta_{r, k})\Delta_t & 0        \\
-		0 & 1 & 0 & \sin(\theta_{r, k})\Delta_t & 0        \\
-		0 & 0 & 1 & 0                           & \Delta_t \\
-		0 & 0 & 0 & 0                           & 0        \\
-		0 & 0 & 0 & 0                           & 0
+		1 & 0 & 0 & \cos(\theta_{r})\Delta_t & 0        \\
+		0 & 1 & 0 & \sin(\theta_{r})\Delta_t & 0        \\
+		0 & 0 & 1 & 0                        & \Delta_t \\
+		0 & 0 & 0 & 0                        & 0        \\
+		0 & 0 & 0 & 0                        & 0
 	\end{bmatrix},
-	\mathbf{x_k}   = \begin{bmatrix}
-		x_{r, k} \\ y_{r, k} \\ \theta_{r, k} \\ v_{k} \\ \omega_k
+	\mathbf{x}_k   = \begin{bmatrix}
+		x_{r} \\ y_{r} \\ \theta_{r} \\ v_{r} \\ \omega_{r}
 	\end{bmatrix}
 \end{equation}
 
 \begin{equation}
-	\mathbf{u_k}  = \begin{bmatrix}
-		u_{v, k} \\ u_{\omega, k}
+	\mathbf{u}_k  = \begin{bmatrix}
+		u_{v} \\ u_{\omega}
 	\end{bmatrix}                                                                                            \\
 \end{equation}
 
@@ -268,11 +268,11 @@ Therefore, the full EKF model is described as follows
 		1 & 0 \\
 		0 & 1
 	\end{bmatrix}, G_{k} = \begin{bmatrix}
-		0 & 0 & 0 & -\sin(\theta_{r, k})\omega_k\Delta_t & 0 \\
-		0 & 0 & 0 & \cos(\theta_{r, k})\omega_k\Delta_t  & 0 \\
-		0 & 0 & 0 & 0                                    & 0 \\
-		0 & 0 & 0 & 0                                    & 0 \\
-		0 & 0 & 0 & 0                                    & 0
+		0 & 0 & 0 & -\sin(\theta_{r})\omega_r\Delta_t & 0 \\
+		0 & 0 & 0 & \cos(\theta_{r})\omega_r\Delta_t  & 0 \\
+		0 & 0 & 0 & 0                                 & 0 \\
+		0 & 0 & 0 & 0                                 & 0 \\
+		0 & 0 & 0 & 0                                 & 0
 	\end{bmatrix}
 \end{equation}
 
@@ -295,13 +295,13 @@ Therefore, the full EKF model is described as follows
 		0 & 0 & 0 & 0 & 1 \\
 		0 & 0 & 0 & 1 & 0 \\
 		0 & 0 & 0 & 0 & 1
-	\end{bmatrix}, \mathbf{z_k} = \begin{bmatrix}
-		x_{r,\text{imu}}       \\
-		y_{r,\text{imu}}       \\
-		\theta_{r, \text{imu}} \\
-		v_{\text{imu}}         \\
-		\omega_{\text{imu}}    \\
-		v_{\text{enc}}         \\
+	\end{bmatrix}, \mathbf{z}_k = \begin{bmatrix}
+		x_{\text{imu}}      \\
+		y_{\text{imu}}      \\
+		\theta_{\text{imu}} \\
+		v_{\text{imu}}      \\
+		\omega_{\text{imu}} \\
+		v_{\text{enc}}      \\
 		\omega_{\text{enc}}
 	\end{bmatrix}
 \end{equation}
@@ -320,8 +320,8 @@ Therefore, the full EKF model is described as follows
 
 The model's covariance matrix $ Q $ was adjusted empirically and the sensor's
 covariance matrix $ R $ was adjusted based on previous studies. The IMU
-resolution was adjusted based on the MPU6050 datasheet, which a popular and low
-cost IMU. Hence, we have the following:
+resolution was adjusted based on the MPU6050 datasheet, which is a popular and
+low cost IMU. Hence, we have the following sensor parameters:
 
 \begin{itemize}
 	\item Accelerometer
@@ -343,11 +343,24 @@ cost IMU. Hence, we have the following:
 	      \end{itemize}
 \end{itemize}
 
-For the encoder the resolution cannot be modified.
+For the encoder the resolution cannot be modified, therefore, its noise
+standard deviation was defined as $ \qty{0.02}{\radian} $, which would result
+in an accuracy of $ \pm \qty{3.4}{\degree} $ considering a Gaussian noise. The
+noise was set to such high value as a tradeoff for the infinite resolution of
+the encoder in the Webots simulator. In a real scenario the noise would be
+smaller, but there would be a limited resolution.
+
+It is important to note that, since we are integrating the acceleration output
+of the accelerometer (Eq.~\eqref{eq:imu_model}), we will also integrate the
+error, which will grow indefinitely with time, this is known as drift. To solve
+this problem, for every update cycle of the EKF, the velocity estimate of the
+IMU is set to the current estimated velocity of the robot, i.e., $
+	v_{\text{imu}} = \hat v_r $, this has increased significantly the accuracy of
+the EKF.
 
 An open loop simulation was performed in order to see if the EKF is able to
-observe the system's states. The results for state estimation, estimation error
-and sensor measurements can be seen on
+estimate the system's states. The results for state estimation, estimation
+error and sensor measurements can be seen on
 Fig.~\ref{fig:open_loop_states},~\ref{fig:open_loop_tracking}
 and~\ref{fig:open_loop_measure}, respectively.
 
@@ -369,8 +382,11 @@ measurements. It is possible to see that the EKF has a better estimate overall.
 
 Fig.~\ref{fig:open_loop_tracking} clearly shows that the EKF state estimation
 error doesn't grow significantly with time, staying below $
-\qty{10}{\centi\meter} $ and $ \qty{2}{\degree} $ throughout the whole
-simulation.
+	\qty{10}{\centi\meter} $ and $ \qty{2}{\degree} $ throughout the whole
+simulation. However, it is possible to see that if we rely only on the system's
+model, the estimation error grows practically linearly with time at a rate
+around $ \qty{20}{\centi\meter\per\minute} $ and $ \qty{15}{\degree\per\minute}
+$.
 
 \begin{figure}[!htbp]
 	\centerline{\includegraphics[width=\linewidth]{./figures/open_loop_measure.eps}}
@@ -383,14 +399,61 @@ to see that there is a lot of noise, specially in the encoder data, but that is
 expected since we have to compute the derivative of the signal, this procedure
 amplifies the noise.
 
+\section{Pure Pursuit}
+
+The Pure Pursuit (PP)~\cite{sukhil2021adaptive} algorithm is a commonly used
+technique for path tracking of autonomous robots regardless of their kinematic
+model. The PP works by calculating the curvature of the circular arc that
+guides the robot from its current position to the goal. The curvature is
+calculated based on an intermediate goal position that is a lookahead distance
+($ l_d $) away from the current position of the
+robot~\cite{sukhil2021adaptive}.
+
+Therefore, the control law for the PP~\cite{sukhil2021adaptive} of a
+differential robot is defined as:
+
+\begin{align}
+	\mathbf{u}_k =
+	\begin{bmatrix}
+		u_v \\
+		u_\omega
+	\end{bmatrix} =
+	\begin{bmatrix}
+		v_m \\
+		\displaystyle\frac{2\sin{(\alpha)}}{l_d} v_m
+	\end{bmatrix}
+\end{align}
+
+\noindent where, $ \alpha = \arctan{\left( \displaystyle\frac{y_{l_d} -
+			y_r}{x_{l_d} - x_r} \right)} - \theta_r $, $ v_m $ is the desired linear
+velocity of the robot and $ x_{ld},\, y_{ld} $ are the coordinates of the
+intermediate goal position.
+
+Fig.~\ref{fig:block_diag_pp} shows the block diagram for the system using a PP
+tracking.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=0.9\linewidth]{./figures/block_diag_pp.eps}}
+	\caption{Block diagram of the control strategy using PP.}
+	\label{fig:block_diag_pp}
+\end{figure}
+
+
+% For this paper, the lookahead distance is $ l_d = \qty{0.1}{\meter} $.
+
 \section{Sliding Mode Control}
 
-The control strategy used in this work is based on the Sliding Mode Controller
-(SMC)~\cite{slotine1991applied}. Which consists of making the system reach a
-virtual sliding surface, and then, the system will converge to the equilibrium
-point, or setpoint. There are two major steps in the design procedure: propose
-a sliding function, design the controller such that the sliding condition is
-met.
+Unfortunately, the PP algorithm has many
+disadvantages~\cite{coulter1992implementation}, e.g., it does not model the
+capability of the actuators and assumes a perfect response of the system.
+However, these problems can easily be solved by using a robust controller, such
+as the Sliding Mode Controller (SMC)~\cite{slotine1991applied}.
+
+The control strategy used in this work is based on the SMC, which consists of
+making the system reach a virtual sliding surface, and then, the system will
+converge to the equilibrium point, or setpoint~\cite{slotine1991applied}. There
+are two major steps in the design procedure: propose a sliding function, design
+the controller such that the sliding condition is met.
 
 Assuming that the reference trajectory is model based, with reference
 coordinates $ \mathbf{x_m} = \text{col}(x_{m}, y_{m}, \theta_m) $, and reference
@@ -514,11 +577,33 @@ Therefore, by choosing the Lyapunov function~\cite{mu2017nonlinear}
 \noindent with derivative
 
 \begin{equation}
-	\dot V = y_e\dot y_e = v_m\underbrace{\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}}_{\sin(-a) = -\sin(a)}y_e.
+	\dot V = y_e\dot y_e = v_m\underbrace{\sin{\left( - \displaystyle\frac{\arctan(y_e)}{c_1} \right)}}_{\sin(-a) = -\sin(a)}y_e,
+	\label{eq:lyapunov_dv}
 \end{equation}
 
-Thus, the derivative of the Lyapunov is negative definite for $ v_m > 0 $,
-which renders the sliding surface asymptotically stable~\cite{mu2017nonlinear}.
+\noindent since $ \text{sign}(\arctan(y_e)) = \text{sign}(y_e) $, $
+\text{sign}(\sin(a)) = \text{sign}(a) $ and $ c_1 > 0 $, the derivative of the
+Lyapunov is negative definite for $ v_m > 0 $, which renders the sliding
+surface asymptotically stable~\cite{mu2017nonlinear}.
+Fig.~\ref{fig:lyapunov_dv} shows the plot for Eq.~\eqref{eq:lyapunov_dv}
+considering $ v_m = 1 $, $ c_1 = 1 $ and $ y_e \in \{ -3, 3 \} $.
+
+\begin{figure}[!htbp]
+	\centerline{
+		\begin{tikzpicture}[domain=-3:3]
+			\draw[very thin,color=gray] (-3.0,-3.0) grid (3.0,1.0);
+
+			\draw[->] (-0.2,0) -- (3.2,0) node[right] {$y_e$};
+			\draw[->] (0,-1.2) -- (0,1.2) node[above] {$\dot V(y_e)$};
+
+			\draw[color=red]    plot (\x, {-sin(atan(\x))*\x}) node[left] {};
+		\end{tikzpicture}
+	}
+	\caption{Plot of $\dot V(y_e) = -\sin{(\arctan{(y_e)})}y_e$.}
+	\label{fig:lyapunov_dv}
+\end{figure}
+
+
 
 According to~\cite{mu2017nonlinear}, it is possible to define the control $ u $
 as
@@ -563,23 +648,41 @@ defined in \eqref{eq:domain}.
 The proof that the controller $ u $ follows the sliding condition can be seen
 on~\cite{mu2017nonlinear}.
 
+Note that, since the SMC requires full state trajectory, that is $ \mathbf{x}_m
+	= \left[ x_m, y_m, \theta_m, v_m, \omega_m \right] $, the Pure Pursuit
+algorithm is used to generate the reference angular velocity $ \omega_m $,
+which is the only state that we don't have. Therefore,
+Fig.~\ref{fig:block_diag} shows the block diagram for the whole control
+strategy. Note that the pure pursuit is also needed for the SMC to generate the
+reference velocities $ v_m $ and $ \omega_m $.
+
+\begin{figure}[!htbp]
+	\centerline{\includegraphics[width=\linewidth]{./figures/block_diag.eps}}
+	\caption{Block diagram of the control strategy.}
+	\label{fig:block_diag}
+\end{figure}
+
 \subsection{Requirements}
 
 The control requirements are that the robot must follow the determined path
 with a tracking error lower than $ \qty{10}{\centi\meter} $ and $
-\qty{10}{\degree} $ in the presence of input channel uncertainty.
+	\qty{10}{\degree} $ in the presence of input channel uncertainty.
 
 The robot must also be able to localize itself with a precision of at least $
-\qty{10}{\centi\meter} $ and $ \qty{10}{\degree} $ with noisy data from the
+	\qty{10}{\centi\meter} $ and $ \qty{10}{\degree} $ with noisy data from the
 sensors.
 
 \section{Methodology}
 
 In order to verify the effectiveness of the SMC, it will be compared against
-the Pure Pursuit (PP) algorithm in three input channel levels of uncertainty,
-that is $ \sigma_{\mathbf{u}} = \{ \numlist{0.02; 0.2; 0.5} \} $,
+the Pure Pursuit (PP) algorithm, which is configured with $ l_d =
+\qty{0.1}{\meter} $. To evaluate the robustness of the control strategy, the
+experiments use three levels of input channel uncertainty, that is $
+\sigma_{\mathbf{u}} = \{ \numlist{0.02; 0.2; 0.5} \} \unit{\meter\per\second}$
+or $ \unit{\radian\per\second} $, which correspond to a Signal To Noise ratio
+(SNR) of around $ \qtylist{18; -2; -10}{\deci\bel}$, respectively.
 Fig.~\ref{fig:noise_level} shows an example of these noise levels applied to a
-velocity step of amplitude $ A $.
+velocity step of amplitude $ A = \qty{0.25}{\meter\per\second}$.
 
 \begin{figure}[!htbp]
 	\centerline{\includegraphics[width=\linewidth]{./figures/noise_levels.eps}}
@@ -590,7 +693,8 @@ velocity step of amplitude $ A $.
 During the experiment, the robot must follow a path defined by the spline seen
 on Fig.~\ref{fig:spline_path}. The spline begins at $[x;y] = [0.1;\;0.1] $,
 while the system begins at $ [x_r;y_r] = [-0.2;\;-0.3] $. The desired linear
-velocity $ v_m = \qty{0.25}{\meter\per\second} $.
+velocity $ v_m = \qty{0.25}{\meter\per\second} $, and the sampling time is $
+\Delta_t = \qty{10}{\milli\second} $.
 
 \begin{figure}[!htbp]
 	\centerline{\includegraphics[width=\linewidth]{./figures/spline.eps}}
@@ -598,7 +702,8 @@ velocity $ v_m = \qty{0.25}{\meter\per\second} $.
 	\label{fig:spline_path}
 \end{figure}
 
-The SMC was adjusted experimentally to the following parameters:
+The SMC was adjusted experimentally to make the robot reach the desired path in
+about $ \qty{10}{\second} $, resulting in the following parameters:
 
 \begin{itemize}
 	\item $ \eta_{1,2} = \numlist{13; 3}$
@@ -630,7 +735,7 @@ Fig.~\ref{fig:pure_low_states} and~\ref{fig:pure_low_tracking}.
 One of the most important signals to measure is the sliding surface of the SMC,
 this can be seen on Fig.~\ref{fig:smc_low_sliding}, this shows that the SMC is
 working properly, and the system is reaching the sliding phase within $
-\qty{10}{\second} $.
+	\qty{10}{\second} $.
 
 \begin{figure}[!htbp]
 	\centerline{\includegraphics[width=\linewidth]{./figures/smc_low_states.eps}}
@@ -725,11 +830,11 @@ between the desired and actual path of the robot.
 Fig.~\ref{fig:smc_med_tracking} and~\ref{fig:pure_med_tracking} show that,
 indeed, the SMC still achieved the control requirements, while the PP suffered
 from a major increase in the tracking error in all states, reaching up to $
-\qty{20}{\centi\meter} $ of linear error.
+	\qty{20}{\centi\meter} $ of linear error.
 
 \subsection{High Input Noise}
 
-At last, for $ \sigma_{\mathbf{u}} = 0.5$ it is possible to see the results in 
+At last, for $ \sigma_{\mathbf{u}} = 0.5$ it is possible to see the results in
 Fig.~\ref{fig:smc_high_sliding},~\ref{fig:smc_high_states}
 and~\ref{fig:smc_high_tracking}, and for the Pure Pursuit in
 Fig.~\ref{fig:pure_high_states} and~\ref{fig:pure_high_tracking}.
@@ -743,7 +848,7 @@ Fig.~\ref{fig:pure_high_states} and~\ref{fig:pure_high_tracking}.
 Unfortunately, the reaching time in this case was much higher than the previous
 experiments, however, even with an input noise much higher than the actual
 desired velocity, the system still reached the sliding surface after $
-\qty{60}{\second} $ without becoming unstable
+	\qty{60}{\second} $ without becoming unstable
 (Fig.~\ref{fig:smc_high_sliding}).
 
 \begin{figure}[!htbp]
@@ -801,7 +906,6 @@ case, this controller would indeed show an exceptional robustness. Also,
 testing in a real robot is very important due to the problems that arise in a
 real setup, for example, misplacement of the IMU, wheel slippage, non-Gaussian
 noise and others.
-
 % \section*{Acknowledgment}
 
 \bibliographystyle{unsrt}
