@@ -56,7 +56,7 @@ using namespace webots;
 // #define RUN_OPEN_LOOP
 
 // SNR 20dB -> 0.0171
-const float controlStd = 0.0171;
+const float controlStd = 0.0;
 const float targetLinearV = 0.25;
 
 // X must be increasing
@@ -277,7 +277,7 @@ private:
         {
             firstData = false;
             file = std::ofstream(filename, std::ofstream::out);
-            file << "v,w\n";
+            file << "t,v,w\n";
         }
         else
         {
@@ -308,11 +308,17 @@ public:
              0.0, 0.0, 0.0, 0.0, 0.0,
              0.0, 0.0, 0.0, 0.0, 0.0;
 
-        Aj << 0, 0, 0, dt, 0, //-sin(θ) ω t
-              0, 0, 0, dt, 0, // cos(θ) ω t
-              0, 0, 0,  0, 0,
-              0, 0, 0,  0, 0,
-              0, 0, 0,  0, 0;
+        // Aj << 0, 0, 0, dt, 0, //-sin(θ) ω t
+        //       0, 0, 0, dt, 0, // cos(θ) ω t
+        //       0, 0, 0,  0, 0,
+        //       0, 0, 0,  0, 0,
+        //       0, 0, 0,  0, 0;
+
+        Aj << 1, 0, dt, dt, 0, //1, 0, -sin(θ) ω t, cos(θ)t, 0
+              0, 1, dt, dt, 0, //0, 1,  cos(θ) ω t, sin(θ)t, 0
+              0, 0, 1,   0, dt,//0, 0,            1,        0, t
+              0, 0, 0,   0, 0,
+              0, 0, 0,   0, 0;
 
 
         const double theta = atan2(_robot->getOrientation()[3], _robot->getOrientation()[0]);
@@ -380,9 +386,21 @@ public:
         predict(_v, _w, _timestamp);
         update(_timestamp);
 
-        imu->updateIntegral(x(3, 0));
+        static int i = 0;
+
+        // Iguala a integral da IMU ao EKF à cada 10 amostras
+        if (i++ > 10)
+        {
+            imu->updateIntegral(x(3, 0));
+            i = 0;
+        }
         logData(x, _timestamp, "ekf");
 
+        return x;
+    }
+
+    States_t getX() const
+    {
         return x;
     }
 
@@ -414,8 +432,13 @@ private:
         u << _v, _w;
         A(0, 3) = cos(x(2, 0)) * dt;
         A(1, 3) = sin(x(2, 0)) * dt;
-        Aj(0, 3) = -sin(x(2, 0)) * x(4, 0) * dt;
-        Aj(1, 3) = cos(x(2, 0)) * x(4, 0) * dt;
+        // Aj(0, 3) = -sin(x(2, 0)) * x(4, 0) * dt;
+        // Aj(1, 3) = cos(x(2, 0)) * x(4, 0) * dt;
+
+        Aj(0, 2) = -sin(x(2, 0)) * x(4, 0) * dt; // Certo ?
+        Aj(1, 2) = cos(x(2, 0)) * x(4, 0) * dt;
+        Aj(0, 3) = cos(x(2, 0)) * dt;
+        Aj(1, 3) = sin(x(2, 0)) * dt;
 
         x = A * x + B * u;
 
@@ -553,9 +576,14 @@ public:
         pathStream.close();
 
         theta = atan2(pathY.at(0), pathX.at(0));
-        referenceState << pathX.at(0), pathY.at(0), theta;
+
+        // referenceState << pathX.at(0), pathY.at(0), theta;
+        state = ekf->getX();
+        referenceState << state(0, 0), state(1, 0), state(2, 0);
 
         pathIndex = 0;
+        uv1.reserve(30);
+        uv2.reserve(30);
     }
     ~SMC()
     {
@@ -566,15 +594,33 @@ public:
     void setMotorCommand(float _v, float _w, unsigned long _timestamp)
     {
         Control_t u = computeU(_v, _w, _timestamp);
+
         state = ekf->run(saturate(u(0, 0), 1.0), saturate(u(1, 0), 2.0),
                          _timestamp);
 
+        // u = u * 0.8;
         u(0, 0) += controlNoise(generator);
         u(1, 0) += controlNoise(generator);
 
         float v1 = u(0, 0) - u(1, 0) * wheelDistance / 2,
               v2 = u(0, 0) + u(1, 0) * wheelDistance / 2;
 
+        // uv1.insert(uv1.begin(), v1);
+        // uv2.insert(uv2.begin(), v2);
+        // while (uv1.size() > 30)
+        // {
+        //     uv1.pop_back();
+        // }
+        // while (uv2.size() > 30)
+        // {
+        //     uv2.pop_back();
+        // }
+        //
+        // if (uv1.size() == 30)
+        // {
+        //     leftMotor->setVelocity(saturate(*uv1.end() / wheelRadius, 10));
+        //     rightMotor->setVelocity(saturate(*uv2.end() / wheelRadius, 10));
+        // }
         leftMotor->setVelocity(saturate(v1 / wheelRadius, 10));
         rightMotor->setVelocity(saturate(v2 / wheelRadius, 10));
     }
@@ -607,11 +653,13 @@ private:
     Footprint_t footprint;
     ControlStates_t referenceState;
     float dt;
-    float eta1 = 13.0;
-    float eta2 = 3.0;
+    float eta1 = 5.0;
+    float eta2 = 10.0;
     static constexpr float c1 = 0.7;
     static constexpr float phi1 = 0.05;
     static constexpr float phi2 = 0.01;
+
+    std::vector<float> uv1, uv2;
 
     tk::spline splinePath;
     std::vector<double> pathX, pathY;
@@ -670,7 +718,7 @@ private:
 #ifndef RUN_OPEN_LOOP
         _w = purePursuit(_v, referenceState);
 #endif // !RUN_OPEN_LOOP
-        // clang-format off
+       // clang-format off
         uRef << _v, _w;
         const double theta = referenceState(2, 0);
         referenceModel << cos(theta), 0.0,
@@ -689,8 +737,12 @@ private:
         Jn << 0.0, 1.0/(1.0 + ye*ye),  c1,
               1.0, 0.0              , 0.0; 
 
-        E <<  0.0, -(c1 + xe/(1+ye*ye)),
-             -1.0, ye;
+        // E <<  0.0, -(c1 + xe/(1+ye*ye)),
+        //      -1.0, ye;
+        // Manual Inv
+        E <<  ye, (c1 + xe/(1+ye*ye)),
+             1.0, 0.0;
+        E = E / -(c1 + xe/(1+ye*ye));
 
         switching << eta1 * saturate(sigma1, phi1),
                      eta2 * saturate(sigma2, phi2);
@@ -699,7 +751,8 @@ private:
                      _w;
         // clang-format on
 
-        u = -E.inverse() * (Jn * reference + switching);
+        // u = -E.inverse() * (Jn * reference + switching);
+        u = -E * (Jn * reference + switching);
 
         ControlStates_t cState = state(Eigen::seq(0, 2), 0);
 #ifdef PURE_PURSUIT_ONLY
@@ -848,17 +901,16 @@ int main(int argc, char** argv)
 
     float v = 0, w = 0.2;
     std::cout << "=== Config ===\n";
-    #ifdef PURE_PURSUIT_ONLY
+#ifdef PURE_PURSUIT_ONLY
     std::cout << "Pure Pursuit Only\n";
-    #endif
-    #ifdef RUN_OPEN_LOOP
+#endif
+#ifdef RUN_OPEN_LOOP
     std::cout << "Open Loop\nv = " << targetLinearV << ", w = " << w << "\n";
-    #endif
-    #ifndef PURE_PURSUIT_ONLY
+#endif
+#ifndef PURE_PURSUIT_ONLY
     std::cout << "SMC\nv = " << targetLinearV << "\n";
-    #endif
+#endif
     std::cout << "Control Noise σ = " << controlStd << "\n";
-
 
     while (robot->step(timeStep) != -1)
     {

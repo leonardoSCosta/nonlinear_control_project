@@ -105,7 +105,7 @@ gndT = read_states(basePath * "/groundTruth.csv")
 traj = read_states_traj(basePath * "/trajectory.csv")
 path = read_path(basePath * "/path.csv")
 
-
+animate = false
 
 # Plota os caminhos
 p = plot(traj.x, traj.y, label="Reference Path", linewidth=3, color=:red);
@@ -118,16 +118,19 @@ savefig("reference_path.svg")
 
 
 # Animação dos caminhos com preenchimento (descomente para usar)
-step = 150
-anim = @animate for i in 2:step:size(traj.px, 1)
+if animate == true
+    print("Creating animation...")
+    step = 150
+    anim = @animate for i in 2:step:size(traj.px, 1)
 
-    plot(traj.x, traj.y, label="Reference Path", linewidth=3, color=:red, aspect_ratio=1)
-    plot!(ekf.x, ekf.y, label="Robot Path", linestyle=:dash, linewidth=2, color=:blue)
-    plot!(Shape(traj.px[i,:], traj.py[i,:]), fill=(0,:red), label="")
-    plot!(Shape(u.px[i,:], u.py[i,:]), fill=(0,:blue), fillalpha=0.5, label="")
-    # axis(:equal)
+        plot(traj.x, traj.y, label="Reference Path", linewidth=3, color=:red, aspect_ratio=1)
+        plot!(ekf.x, ekf.y, label="Robot Path", linestyle=:dash, linewidth=2, color=:blue)
+        plot!(Shape(traj.px[i,:], traj.py[i,:]), fill=(0,:red), label="")
+        plot!(Shape(u.px[i,:], u.py[i,:]), fill=(0,:blue), fillalpha=0.5, label="")
+        # axis(:equal)
+    end
+    gif(anim, "animation.gif", fps = 10)
 end
-gif(anim, "animation.gif", fps = 10)
 
 
 # Plota as velocidades linear e angular
@@ -180,3 +183,22 @@ title!(p4, "Angular Position")
 
 plot(p3, p4, layout=(2, 1))
 savefig("localization.svg")
+
+p5 = plot(gndT.t, sqrt.((gndT.x - ekf.x).^2 + (gndT.y - ekf.y).^2), label="EKF")
+plot!(gndT.t, sqrt.((gndT.x - traj.x).^2 + (gndT.y - traj.y).^2), label="Trajectory")
+# plot!(gndT.t, sqrt.((gndT.x - math_m.x).^2 + (gndT.y - math_m.y).^2), label="Model")
+xlabel!(p5, L"$Time (s)$")
+ylabel!(p5, L"$Error (m)$")
+ylabel!(L"$Error (m)$")
+
+theta_error = 180/pi*sqrt.((gndT.theta - bound_theta(ekf)).^2)
+p6 = plot(gndT.t, theta_error, label="EKF");
+theta_error = 180/pi*sqrt.((gndT.theta - bound_theta(traj)).^2);
+plot!(gndT.t, theta_error, label="Trajectory");
+# theta_error = 180/pi*sqrt.((gndT.theta - bound_theta(math_m)).^2);
+# plot!(gndT.t, theta_error, label="Model");
+xlabel!(p6, L"$Time (s)$")
+ylabel!(p6, L"$Error ( \circ)$")
+
+plot(p5, p6, layout=(2, 1))
+savefig("error.svg")
